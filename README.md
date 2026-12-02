@@ -4,7 +4,7 @@ Turn a 2D apartment floor plan into a **3D model**, **furnished renders** and a 
 
 Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser, cleans the plan, then uses AI only for what AI is good at here: finishes, furniture and style.
 
-![3D model](screenshots/3-model.png)
+![3D model](screenshots/4-model.png)
 
 ---
 
@@ -73,9 +73,10 @@ If the PDF has no vector walls (a scan), the app falls back to cropping the imag
 
 | | |
 |---|---|
-| ![Upload](screenshots/1-upload.png) **Upload**: drop a zip with the plan, brand guide and photos | ![Preparing](screenshots/2-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes |
-| ![3D model](screenshots/3-model.png) **3D model**: built from the PDF's walls, in the finish colours from the photos. Cutaway or full-height walls | ![Clean plan](screenshots/4-clean.png) **Clean plan**: what the image model receives, next to the original |
-| ![Renders](screenshots/5-renders.png) **Renders**: three candidates with the judge's scores and notes. Pick any one for the video | ![Video](screenshots/6-video.png) **Video**: Happy Horse orbit video and a still, ready to download |
+| ![Projects](screenshots/1-projects.png) **Projects**: the first page lists your projects; open one or start a new one | ![New project](screenshots/2-new-project.png) **New project**: name it and drop a zip with the plan, brand guide and photos |
+| ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: built from the PDF's walls, in the finish colours from the photos. Cutaway or full-height walls |
+| ![Clean plan](screenshots/5-clean.png) **Clean plan**: what the image model receives, next to the original | ![Renders](screenshots/6-renders.png) **Renders**: three candidates with the judge's scores and notes. Pick any one for the video |
+| ![Video](screenshots/7-video.png) **Video**: Happy Horse orbit video and a still, ready to download | |
 
 ---
 
