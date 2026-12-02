@@ -13,7 +13,7 @@ const render = (id: number, job_id: number, total: number, kind: Render["kind"] 
 
 const project = (over: Partial<Project> = {}): Project => ({
   id: "p", name: "Test", status: "ready", version: 1, plan_source: "vector", specs: {},
-  picked_render: null, files: { plan: null, plan_clean: null, model: null, photos: [] },
+  picked_render: null, files: { plan: null, plan_clean: null, model: null, photos: [], walkthrough: null },
   renders: [], active_job: null, last_job: null, ...over,
 });
 

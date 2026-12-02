@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { JobBar } from "./components/JobBar";
 import { ModelViewer } from "./components/ModelViewer";
@@ -6,6 +6,7 @@ import { Renders } from "./components/Renders";
 import { Sidebar } from "./components/Sidebar";
 import { Projects } from "./components/Projects";
 import { Upload } from "./components/Upload";
+import { paletteFrom } from "./palette";
 import { busy, latestCandidates, latestVideo, stageOf } from "./stage";
 import type { Model3D, ProjectSummary } from "./types";
 import { useProject } from "./useProject";
@@ -30,6 +31,7 @@ export default function App() {
   const candidates = project ? latestCandidates(project) : [];
   const video = project ? latestVideo(project) : null;
   const finishes = project?.specs.finishes ?? {};
+  const palette = useMemo(() => paletteFrom(project?.specs), [project?.specs]);
   const hex = (k: string) => {
     const f = finishes[k];
     return typeof f === "object" && f?.hex ? f.hex : undefined;
@@ -89,6 +91,13 @@ export default function App() {
     }
   };
 
+  const saveWalkthrough = async (video: Blob) => {
+    if (!project) return;
+    await api.saveWalkthrough(project.id, video);
+    await refresh();
+    setTab("video");
+  };
+
   const pick = async (renderId: number) => {
     if (!project) return;
     try {
@@ -117,7 +126,7 @@ export default function App() {
                 {candidates.length ? "New renders" : "Make renders"}
               </button>
               <button className="btn" disabled={working || !project.picked_render} onClick={() => start("video")}>
-                {video ? "New video" : "Make video"}
+                {video ? "New AI video" : "AI video"}
               </button>
             </>
           )}
@@ -162,7 +171,8 @@ export default function App() {
 
             <section className="stage">
               {tab === "model" && (model
-                ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")} />
+                ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")}
+                    palette={palette} onRecorded={saveWalkthrough} />
                 : <Empty text={stage === "preparing" ? "Reading the walls from the PDF…"
                     : project.plan_source === "raster" ? "This plan is a scan, so there are no wall lines to build 3D from."
                     : "No 3D model yet."} />)}
@@ -181,17 +191,45 @@ export default function App() {
                       onPick={pick} onOpen={setLightbox} />
                   : <Empty text="Press “Make renders” to furnish the clean plan." />)}
 
-              {tab === "video" && (video
-                ? <div className="video">
-                    <video src={video.url} autoPlay loop muted playsInline controls />
-                    <div className="video-side">
-                      {video.frame_url && <img src={video.frame_url} alt="3D still" />}
-                      <a className="btn ghost small" href={video.url} download>Download video</a>
-                      {video.frame_url && <a className="btn ghost small" href={video.frame_url} download>Download still</a>}
-                    </div>
-                  </div>
-                : <Empty text={stage === "making_video" ? "Happy Horse is making the video…"
-                    : "Pick a render, then press “Make video”."} spin={stage === "making_video"} />)}
+              {tab === "video" && (
+                <div className="videos">
+                  {project.files.walkthrough ? (
+                    <figure className="video-block">
+                      <figcaption>
+                        <strong>3D walkthrough</strong>
+                        <span className="muted small"> · recorded from the 3D model, so walls and rooms are exact</span>
+                      </figcaption>
+                      <div className="video">
+                        <video src={project.files.walkthrough} autoPlay loop muted playsInline controls />
+                        <div className="video-side">
+                          <a className="btn ghost small" href={project.files.walkthrough} download>Download walkthrough</a>
+                          <button className="btn ghost small" onClick={() => setTab("model")}>Record again</button>
+                        </div>
+                      </div>
+                    </figure>
+                  ) : (
+                    <Empty text="Open the 3D model tab and press “Record walkthrough” for a free video with exact walls." />
+                  )}
+                  {(video || stage === "making_video") && (
+                    <figure className="video-block">
+                      <figcaption>
+                        <strong>AI video</strong>
+                        <span className="muted small"> · made by Happy Horse from the picked render; it can bend walls</span>
+                      </figcaption>
+                      {video ? (
+                        <div className="video">
+                          <video src={video.url} autoPlay loop muted playsInline controls />
+                          <div className="video-side">
+                            {video.frame_url && <img src={video.frame_url} alt="3D still" />}
+                            <a className="btn ghost small" href={video.url} download>Download video</a>
+                            {video.frame_url && <a className="btn ghost small" href={video.frame_url} download>Download still</a>}
+                          </div>
+                        </div>
+                      ) : <Empty text="Happy Horse is making the video…" spin />}
+                    </figure>
+                  )}
+                </div>
+              )}
             </section>
           </main>
         </div>

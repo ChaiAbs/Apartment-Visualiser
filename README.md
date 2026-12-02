@@ -1,8 +1,8 @@
 # PRiMAX · Apartment Visualiser
 
-Turn a 2D apartment floor plan into a **3D model**, **furnished renders** and a **short 3D video**.
+Turn a 2D apartment floor plan into a **furnished 3D model**, a **3D walkthrough video**, and photo-real **furnished renders**.
 
-Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser, cleans the plan, then uses AI only for what AI is good at here: finishes, furniture and style.
+Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser and furnishes it by rules, cleans the plan, then uses AI only for what AI is good at here: photo-real finishes and style.
 
 ![3D model](screenshots/4-model.png)
 
@@ -32,7 +32,8 @@ Each upload creates a project and a **prepare** job. The user then starts **rend
 |---|---|---|
 | **Prepare** | Find the wall shapes (dark filled paths) and room labels in the PDF. Work out the scale from the labelled room sizes. Draw the clean plan and build the 3D model. Claude reads the brand guide and the permanent finishes from the photos, in parallel | Claude, for brand and finishes only |
 | **Render** | The clean plan goes to NanoBanana 3 times in parallel. Claude Vision scores each against the room list (layout /10, nothing invented /10). The best is picked in code | NanoBanana, Claude Vision |
-| **Video** | The picked render goes to Happy Horse (fal.ai) for a 4-second orbit video. ffmpeg takes a still | Happy Horse |
+| **3D walkthrough** | In the browser: the camera loops around the furnished 3D model and the page records it, then saves the clip to the project. Walls and rooms are exact, and it's free | None |
+| **AI video** (optional) | The picked render goes to Happy Horse (fal.ai) for a 4-second orbit video. ffmpeg takes a still. Looks photo-real but can bend walls | Happy Horse |
 
 ### Reading the floor plan
 
@@ -43,10 +44,11 @@ Architect PDFs usually draw walls as solid dark fills, furniture and tiles as th
 3. **Scale**: from each label, measure to the nearest walls left/right and up/down, compare with the written size, and take the median.
 4. **Clean plan**: redraw only the walls and room names. No furniture, tiles, dimensions or branding.
 5. **3D**: walls become boxes. The indoor floor is found by bridging openings and filling the enclosed area.
+6. **Furniture** (`app/furnish.py`): each room's rectangle is grown out from its label until walls stop it (open-plan rooms are split halfway between labels). Its edges are sorted into wall, window and doorway. Then rules by room type place the pieces: beds and sofas back onto solid walls, the kitchen runs along the longest wall, bathroom fittings line up from a corner, and nothing goes in front of a doorway or overlaps a wall or another piece. Pieces are drawn in the browser from simple shapes, in colours from the brand guide.
 
 If the PDF has no vector walls (a scan), the app falls back to cropping the image and asks Claude for the room list.
 
-**Known limits:** curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
+**Known limits:** furniture rules don't know where windows face or which wall a door swings against, so a layout can be sensible but not what a designer would pick. Curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
 
 ---
 
@@ -55,9 +57,9 @@ If the PDF has no vector walls (a scan), the app falls back to cropping the imag
 | | |
 |---|---|
 | ![Projects](screenshots/1-projects.png) **Projects**: the first page lists your projects; open one or start a new one | ![New project](screenshots/2-new-project.png) **New project**: name it and drop a zip with the plan, brand guide and photos |
-| ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: built from the PDF's walls, in the finish colours from the photos. Cutaway or full-height walls |
+| ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: walls from the PDF, furniture placed by rules, in the brand and finish colours. Low or tall walls, furniture on/off |
 | ![Clean plan](screenshots/5-clean.png) **Clean plan**: what the image model receives, next to the original | ![Renders](screenshots/6-renders.png) **Renders**: three candidates with the judge's scores and notes. Pick any one for the video |
-| ![Video](screenshots/7-video.png) **Video**: Happy Horse orbit video and a still, ready to download | |
+| ![Video](screenshots/7-video.png) **Video**: the 3D walkthrough recorded from the model, with the optional Happy Horse video below | |
 
 ---
 
@@ -98,6 +100,7 @@ cd frontend && npm run typecheck && npm test
 
 The backend tests use a made-up floor plan drawn in code and replace every AI call, so they're free and run offline. They cover:
 - walls, rooms and scale from the PDF
+- furniture: every room gets its pieces, nothing overlaps a wall or another piece, beds back onto walls, doorways stay clear
 - 6 workers claiming 30 jobs with no job taken twice
 - heartbeats keeping a slow job alive
 - a crashed worker's job being retried, then failed
@@ -105,7 +108,7 @@ The backend tests use a made-up floor plan drawn in code and replace every AI ca
 - the version check on picking a render
 - users not seeing each other's projects
 - signed links
-- the full upload → render → video flow
+- the full upload → render → video flow, and saving a walkthrough
 
 CI runs all of it, plus a Docker build, on every push.
 
@@ -118,6 +121,7 @@ app/
   worker.py       the worker loop: claim → run → record, with a heartbeat while it works
   stages.py       what each job does: prepare, render, video
   floorplan.py    walls, rooms, scale, clean plan and 3D model from the PDF
+  furnish.py      room shapes, doorways and rule-based furniture placement
   ingest.py       unpacks the zip; finds the floor plan by its content, not its name
   storage.py      per-project folders and signed links
   ai/             Claude (structured outputs), NanoBanana, Happy Horse, file hosting

@@ -133,3 +133,34 @@ def test_upload_uses_the_given_name():
     pid = r.json()["project_id"]
     assert c.get(f"/api/projects/{pid}").json()["name"] == "Ascent Level 3"
     assert [p["name"] for p in c.get("/api/projects").json()] == ["Ascent Level 3"]
+
+
+def test_walkthrough_upload(fake_ai):
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    model = c.get(f"/api/projects/{pid}/model").json()
+    assert any(p["type"] == "bed" for p in model["furniture"])
+
+    bad = c.post(f"/api/projects/{pid}/walkthrough", files={"file": ("x.txt", b"hi", "text/plain")})
+    assert bad.status_code == 415
+    r = c.post(f"/api/projects/{pid}/walkthrough", files={"file": ("w.webm", b"webmdata", "video/webm")})
+    assert r.status_code == 201
+    url = c.get(f"/api/projects/{pid}").json()["files"]["walkthrough"]
+    assert url.endswith("walkthrough.webm")
+    assert c.get(url).content == b"webmdata"
+    # someone else can't add one
+    assert TestClient(app).post(f"/api/projects/{pid}/walkthrough",
+                                files={"file": ("w.webm", b"x", "video/webm")}).status_code == 404
+
+
+def test_old_model_gets_furniture_added(fake_ai):
+    import json
+    from app import storage as st
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    path = st.project_dir(pid) / "model.json"
+    m = json.loads(path.read_text()); m.pop("furniture"); path.write_text(json.dumps(m))
+    assert c.get(f"/api/projects/{pid}/model").json()["furniture"]
+    assert "furniture" in json.loads(path.read_text())

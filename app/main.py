@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app import config, db, ingest, storage, worker
+from app import config, db, floorplan, ingest, storage, worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 COOKIE = "av_uid"
@@ -107,6 +107,7 @@ def get_project(pid: str, uid: str = Depends(current_user)):
             "plan_clean": file_url(pid, "plan_clean.png") if (d / "plan_clean.png").exists() else None,
             "model": f"/api/projects/{pid}/model" if (d / "model.json").exists() else None,
             "photos": [file_url(pid, storage.rel(pid, ph)) for ph in photos],
+            "walkthrough": next((file_url(pid, w.name) for w in sorted(d.glob("walkthrough.*"))), None),
         },
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "kind": r["kind"], "url": file_url(pid, r["path"]),
@@ -122,10 +123,38 @@ def get_project(pid: str, uid: str = Depends(current_user)):
 @app.get("/api/projects/{pid}/model")
 def get_model(pid: str, uid: str = Depends(current_user)):
     own_project(pid, uid)
-    path = storage.project_dir(pid) / "model.json"
+    d = storage.project_dir(pid)
+    path = d / "model.json"
     if not path.exists():
         raise HTTPException(404, "No 3D model for this plan")
-    return JSONResponse(json.loads(path.read_text()))
+    model = json.loads(path.read_text())
+    if "furniture" not in model and (d / "input" / "plan.pdf").exists():
+        # projects made before furniture existed: rebuild once from the plan
+        plan = floorplan.read_plan((d / "input" / "plan.pdf").read_bytes())
+        if plan:
+            model = floorplan.model_3d(plan)
+            path.write_text(json.dumps(model))
+    return JSONResponse(model)
+
+
+WALKTHROUGH_TYPES = {"video/webm": "webm", "video/mp4": "mp4"}
+
+
+@app.post("/api/projects/{pid}/walkthrough", status_code=201)
+async def save_walkthrough(pid: str, file: UploadFile = File(...), uid: str = Depends(current_user)):
+    """The browser records the 3D model and sends the clip here, so it's kept with the project."""
+    own_project(pid, uid)
+    ext = WALKTHROUGH_TYPES.get((file.content_type or "").split(";")[0])
+    if not ext:
+        raise HTTPException(415, "Walkthrough must be a WebM or MP4 video")
+    data = await file.read()
+    if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, "Video is too large")
+    d = storage.project_dir(pid)
+    for old in d.glob("walkthrough.*"):
+        old.unlink()
+    (d / f"walkthrough.{ext}").write_bytes(data)
+    return {"url": file_url(pid, f"walkthrough.{ext}")}
 
 
 class NewJob(BaseModel):

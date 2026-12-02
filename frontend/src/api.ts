@@ -40,6 +40,12 @@ export const api = {
   },
   startJob: (projectId: string, stage: "render" | "video") =>
     request<Job>(`/api/projects/${projectId}/jobs`, json({ stage })),
+  saveWalkthrough(projectId: string, video: Blob) {
+    const form = new FormData();
+    const ext = video.type.includes("mp4") ? "mp4" : "webm";
+    form.append("file", new File([video], `walkthrough.${ext}`, { type: video.type.split(";")[0] }));
+    return request<{ url: string }>(`/api/projects/${projectId}/walkthrough`, { method: "POST", body: form });
+  },
   stopJob: (jobId: number) => request<Job>(`/api/jobs/${jobId}/stop`, { method: "POST" }),
   pick: (projectId: string, renderId: number, version: number) =>
     request<{ picked_render: number; version: number }>(

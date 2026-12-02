@@ -16,6 +16,7 @@ falls back to the old raster crop.
 from __future__ import annotations
 
 import io
+import logging
 import re
 from dataclasses import dataclass, field
 from statistics import median
@@ -24,6 +25,10 @@ import fitz  # PyMuPDF
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
+
+from app import furnish
+
+log = logging.getLogger(__name__)
 
 DARK = 0.15            # a fill this dark (0 = black) counts as wall
 MIN_WALL_SHAPES = 8    # fewer than this and we treat the PDF as "no vector walls"
@@ -330,7 +335,7 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
         return [round(c * CELL_M, 3), round(r * CELL_M, 3), round(bw * CELL_M, 3), round(bh * CELL_M, 3)]
 
     h, w = walls.shape
-    return {
+    model = {
         "unit": "m",
         "size": [round(w * CELL_M, 2), round(h * CELL_M, 2)],
         "wall_height": wall_height_m,
@@ -344,6 +349,15 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
             for r in plan.rooms
         ],
     }
+    try:
+        with_lines, _, _ = _wall_mask(plan, ppp, with_outlines=True)
+        labels = [{"name": r.name, "row": int((r.y - oy) * ppp), "col": int((r.x - ox) * ppp),
+                   "width_m": r.width_m, "depth_m": r.depth_m} for r in plan.rooms]
+        model["furniture"] = furnish.furnish(labels, walls, with_lines & ~walls, indoor, CELL_M)
+    except Exception:  # furniture is a nice-to-have; never lose the model over it
+        log.exception("furnishing failed")
+        model["furniture"] = []
+    return model
 
 
 def geometry_spec(plan: Plan) -> dict:

@@ -54,7 +54,13 @@ export interface Project {
   plan_source: "vector" | "raster" | null;
   specs: Specs;
   picked_render: number | null;
-  files: { plan: string | null; plan_clean: string | null; model: string | null; photos: string[] };
+  files: {
+    plan: string | null;
+    plan_clean: string | null;
+    model: string | null;
+    photos: string[];
+    walkthrough: string | null;
+  };
   renders: Render[];
   active_job: Job | null;
   last_job: Job | null;
@@ -73,4 +79,17 @@ export interface Model3D {
   walls: [number, number, number, number][];
   floor: [number, number, number, number][];
   rooms: { name: string; x: number; z: number; width_m: number | null; depth_m: number | null }[];
+  furniture?: Piece[];
+}
+
+/** One piece of furniture: centre (x, z) in metres, w along its back, d front-to-back,
+ *  rot in radians (0 = front faces +z). */
+export interface Piece {
+  type: string;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  rot: number;
+  seats?: number;
 }
