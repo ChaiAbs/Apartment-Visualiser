@@ -7,7 +7,7 @@ const job = (stage: Job["stage"], status: Job["status"] = "running"): Job => ({
 });
 
 const render = (id: number, job_id: number, total: number, kind: Render["kind"] = "image"): Render => ({
-  id, job_id, kind, url: "", frame_url: null, source_render: null,
+  id, job_id, kind, url: "",
   structural: total / 2, hallucinations: total / 2, total, notes: null, is_best: false,
 });
 
@@ -24,8 +24,6 @@ describe("stageOf", () => {
     expect(stageOf(project())).toBe("ready");
     expect(stageOf(project({ active_job: job("render") }))).toBe("rendering");
     expect(stageOf(project({ renders: [render(1, 2, 18)] }))).toBe("renders_ready");
-    expect(stageOf(project({ renders: [render(1, 2, 18)], active_job: job("video") }))).toBe("making_video");
-    expect(stageOf(project({ renders: [render(2, 3, 0, "video"), render(1, 2, 18)] }))).toBe("done");
     expect(stageOf(project({ status: "failed" }))).toBe("prepare_failed");
   });
 });

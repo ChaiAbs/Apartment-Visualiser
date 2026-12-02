@@ -2,7 +2,7 @@
 Files for each project live in their own folder: storage/projects/<project_id>/.
 
 Nothing is public. The browser reads files through the API (checked against the
-user's session), and the image/video models get short-lived signed links.
+user's session), and NanoBanana gets short-lived signed links.
 """
 
 from __future__ import annotations

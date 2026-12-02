@@ -15,7 +15,7 @@ FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
 
 # Public address of this app (e.g. https://apartment-visualiser.onrender.com).
-# When set, the image/video models fetch our files through short-lived signed links.
+# When set, NanoBanana fetches our files through short-lived signed links.
 # When empty (local dev), files are handed to fal.ai's storage instead.
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
 SIGNING_SECRET = os.environ.get("SIGNING_SECRET", "dev-only-change-me")

@@ -12,8 +12,6 @@ services:
         sync: false
       - key: NANOBANANA_API_KEY
         sync: false
-      - key: FAL_KEY
-        sync: false
       - key: PUBLIC_BASE_URL
         sync: false   # e.g. https://apartment-visualiser.onrender.com
       - key: SIGNING_SECRET

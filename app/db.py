@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id      TEXT NOT NULL REFERENCES projects(id),
     user_id         TEXT NOT NULL,
-    stage           TEXT NOT NULL,                     -- prepare | render | video
+    stage           TEXT NOT NULL,                     -- prepare | render
     status          TEXT NOT NULL DEFAULT 'queued',    -- queued | running | done | failed | stopped
     progress        INTEGER NOT NULL DEFAULT 0,
     message         TEXT NOT NULL DEFAULT '',
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS renders (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id      TEXT NOT NULL REFERENCES projects(id),
     job_id          INTEGER NOT NULL REFERENCES jobs(id),
-    kind            TEXT NOT NULL,                     -- image | video
+    kind            TEXT NOT NULL,                     -- image (older projects may hold 'video')
     path            TEXT NOT NULL,
     frame_path      TEXT,
     source_render   INTEGER,
@@ -172,7 +172,7 @@ def update_project(pid: str, **fields) -> None:
 
 def pick_render(pid: str, render_id: int, expected_version: int) -> bool:
     """
-    Choose which render goes to the video step.
+    Choose the render to use (the judge's pick, unless the user overrules it).
     Only succeeds if nobody changed the project since the caller loaded it
     (same version number). Returns False on a conflict → the API answers 409.
     """

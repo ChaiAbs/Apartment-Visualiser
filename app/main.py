@@ -111,10 +111,9 @@ def get_project(pid: str, uid: str = Depends(current_user)):
         },
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "kind": r["kind"], "url": file_url(pid, r["path"]),
-            "frame_url": file_url(pid, r["frame_path"]), "source_render": r["source_render"],
             "structural": r["structural"], "hallucinations": r["hallucinations"], "total": r["total"],
             "notes": r["notes"], "is_best": bool(r["is_best"]),
-        } for r in renders],
+        } for r in renders if r["kind"] == "image"],
         "active_job": _job_out(active) if active else None,
         "last_job": _job_out(jobs[0]) if jobs else None,
     }
@@ -164,12 +163,10 @@ class NewJob(BaseModel):
 @app.post("/api/projects/{pid}/jobs", status_code=201)
 def create_job(pid: str, body: NewJob, uid: str = Depends(current_user)):
     p = own_project(pid, uid)
-    if body.stage not in ("render", "video"):
-        raise HTTPException(400, "stage must be 'render' or 'video'")
+    if body.stage != "render":
+        raise HTTPException(400, "stage must be 'render'")
     if p["status"] != "ready":
         raise HTTPException(409, "The project is still being prepared")
-    if body.stage == "video" and not p["picked_render"]:
-        raise HTTPException(409, "Make and pick a render first")
     job_id = db.create_job(pid, uid, body.stage)
     if job_id is None:
         raise HTTPException(409, "This project already has a job running")

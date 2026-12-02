@@ -4,7 +4,8 @@ to check whether the user pressed Stop.
 
   prepare  read the plan with code, draw the clean plan and 3D model, read brand + finishes with Claude
   render   N NanoBanana renders in parallel, Claude Vision scores them, best one is picked
-  video    Happy Horse video of the picked render + a still frame
+
+Video isn't a job: the browser records a walkthrough of the furnished 3D model.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 import fitz
 
 from app import config, db, floorplan, storage
-from app.ai import happyhorse, hosting, judge, nanobanana, specs
+from app.ai import hosting, judge, nanobanana, specs
 
 
 class Stopped(Exception):
@@ -119,37 +120,4 @@ def render(job: Job) -> dict:
     return {"renders": ids, "best": ids[best]}
 
 
-# ── video ────────────────────────────────────────────────────────────────────
-
-def video(job: Job) -> dict:
-    pid = job.project_id
-    project = db.get_project(pid)
-    render_row = db.get_render(project["picked_render"]) if project["picked_render"] else None
-    if not render_row:
-        raise RuntimeError("Pick a render first")
-
-    d = storage.project_dir(pid)
-    src = storage.path_in_project(pid, render_row["path"])
-    out = d / "video"
-    out.mkdir(exist_ok=True)
-    video_path, frame_path = out / f"job{job.id}.mp4", out / f"job{job.id}.png"
-
-    job.progress(10, "Sharing the picked render with Happy Horse")
-    url = hosting.url_for(pid, src)
-    job.progress(20, "Sent to Happy Horse")
-    last = {"msg": ""}
-
-    def update(msg: str):
-        if msg != last["msg"]:
-            last["msg"] = msg
-            job.progress(30 if "generating" in msg else 20, msg)
-
-    happyhorse.make_video(url, video_path, frame_path, on_update=update)
-    job.progress(90, "Video ready, still frame saved")
-
-    rid = db.add_render(pid, job.id, "video", storage.rel(pid, video_path),
-                        frame_path=storage.rel(pid, frame_path), source_render=render_row["id"])
-    return {"video": rid}
-
-
-STAGES = {"prepare": prepare, "render": render, "video": video}
+STAGES = {"prepare": prepare, "render": render}

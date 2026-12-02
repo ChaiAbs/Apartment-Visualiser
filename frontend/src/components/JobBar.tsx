@@ -1,6 +1,6 @@
 import type { Job } from "../types";
 
-const STAGE_LABEL = { prepare: "Preparing", render: "Rendering", video: "Making the video" } as const;
+const STAGE_LABEL = { prepare: "Preparing", render: "Rendering" } as const;
 
 interface Props {
   job: Job | null;

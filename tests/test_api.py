@@ -18,13 +18,6 @@ def fake_ai(monkeypatch):
     monkeypatch.setattr(judge, "score_renders", lambda paths, rooms, plan=None: [
         {"structural": 6 + i, "hallucinations": 10, "total": 16 + i, "notes": "ok"} for i in range(len(paths))])
 
-    def fake_video(url, video_path, frame_path, frame_time=3.9, on_update=None):
-        if on_update:
-            on_update("Waiting in Happy Horse's queue (position 2)")
-        video_path.write_bytes(b"mp4")
-        frame_path.write_bytes(b"png")
-    monkeypatch.setattr(stages.happyhorse, "make_video", fake_video)
-
 
 def client():
     return TestClient(app)
@@ -69,12 +62,9 @@ def test_full_flow(fake_ai):
     assert ok.status_code == 200
     stale = c.post(f"/api/projects/{pid}/pick", json={"render_id": best["id"], "version": p["version"]})
     assert stale.status_code == 409
-
-    c.post(f"/api/projects/{pid}/jobs", json={"stage": "video"})
-    run_queue()
-    p = c.get(f"/api/projects/{pid}").json()
-    video = next(r for r in p["renders"] if r["kind"] == "video")
-    assert video["source_render"] == other["id"]
+    assert c.get(f"/api/projects/{pid}").json()["picked_render"] == other["id"]
+    # there is no AI video job any more
+    assert c.post(f"/api/projects/{pid}/jobs", json={"stage": "video"}).status_code == 400
 
 
 def test_users_cannot_see_each_others_projects(fake_ai):

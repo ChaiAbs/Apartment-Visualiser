@@ -10,9 +10,7 @@ export type Stage =
   | "prepare_failed"
   | "ready"
   | "rendering"
-  | "renders_ready"
-  | "making_video"
-  | "done";
+  | "renders_ready";
 
 export function stageOf(p: Project | null): Stage {
   if (!p) return "empty";
@@ -20,15 +18,11 @@ export function stageOf(p: Project | null): Stage {
   const active = p.active_job?.stage;
   if (p.status === "preparing" || active === "prepare") return "preparing";
   if (active === "render") return "rendering";
-  if (active === "video") return "making_video";
-  const hasVideo = p.renders.some((r) => r.kind === "video");
-  const hasImages = p.renders.some((r) => r.kind === "image");
-  if (hasVideo) return "done";
-  if (hasImages) return "renders_ready";
+  if (p.renders.some((r) => r.kind === "image")) return "renders_ready";
   return "ready";
 }
 
-export const busy = (s: Stage) => s === "preparing" || s === "rendering" || s === "making_video";
+export const busy = (s: Stage) => s === "preparing" || s === "rendering";
 
 /** The latest batch of render candidates (one render job), best first. */
 export function latestCandidates(p: Project) {
@@ -40,5 +34,3 @@ export function latestCandidates(p: Project) {
     .sort((a, b) => Number(b.is_best) - Number(a.is_best) || (b.total ?? 0) - (a.total ?? 0)
       || (b.hallucinations ?? 0) - (a.hallucinations ?? 0));
 }
-
-export const latestVideo = (p: Project) => p.renders.find((r) => r.kind === "video") ?? null;

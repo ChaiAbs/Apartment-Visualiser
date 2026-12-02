@@ -22,7 +22,7 @@ export function Renders({ candidates, pickedId, locked, onPick, onOpen }: Props)
               <div className="score-row">
                 <span className="score">{r.total}/20</span>
                 {r.is_best && <span className="tag">Judge's pick</span>}
-                {picked && <span className="tag accent">Going to video</span>}
+                {picked && <span className="tag accent">Chosen</span>}
               </div>
               <div className="muted small">
                 Layout {r.structural}/10 · Nothing invented {r.hallucinations}/10
@@ -30,7 +30,7 @@ export function Renders({ candidates, pickedId, locked, onPick, onOpen }: Props)
               <p className="small">{r.notes}</p>
               {!picked && (
                 <button className="btn ghost small" disabled={locked} onClick={() => onPick(r.id)}>
-                  Use this one
+                  Choose this one
                 </button>
               )}
             </figcaption>

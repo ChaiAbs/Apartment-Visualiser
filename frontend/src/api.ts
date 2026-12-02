@@ -38,7 +38,7 @@ export const api = {
     form.append("name", name);
     return request<{ project_id: string; job_id: number }>("/api/projects", { method: "POST", body: form });
   },
-  startJob: (projectId: string, stage: "render" | "video") =>
+  startJob: (projectId: string, stage: "render") =>
     request<Job>(`/api/projects/${projectId}/jobs`, json({ stage })),
   saveWalkthrough(projectId: string, video: Blob) {
     const form = new FormData();

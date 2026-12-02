@@ -33,7 +33,7 @@ def test_each_job_is_claimed_exactly_once_by_parallel_workers():
 def test_one_active_job_per_project():
     uid, pid = _project()
     assert db.create_job(pid, uid, "render") is not None
-    assert db.create_job(pid, uid, "video") is None
+    assert db.create_job(pid, uid, "render") is None
 
 
 def test_stop_flag_reaches_the_worker():
@@ -84,7 +84,7 @@ def test_pick_render_uses_version_check():
 def test_heartbeat_keeps_a_long_job_from_being_swept(monkeypatch):
     monkeypatch.setattr(config, "JOB_STALE_AFTER_S", 0.05)
     uid, pid = _project()
-    jid = db.create_job(pid, uid, "video")
+    jid = db.create_job(pid, uid, "render")
     db.claim_job("w1")
     time.sleep(0.1)
     assert db.heartbeat(jid, "w1") is True
@@ -96,7 +96,7 @@ def test_heartbeat_keeps_a_long_job_from_being_swept(monkeypatch):
 def test_worker_presumed_dead_cannot_overwrite_the_retry(monkeypatch):
     monkeypatch.setattr(config, "JOB_STALE_AFTER_S", 0)
     uid, pid = _project()
-    jid = db.create_job(pid, uid, "video")
+    jid = db.create_job(pid, uid, "render")
     db.claim_job("slow-worker")
     time.sleep(0.01)
     db.sweep_stale_jobs()                      # slow-worker looked dead → job re-queued

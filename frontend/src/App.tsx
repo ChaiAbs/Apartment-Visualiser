@@ -7,7 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Projects } from "./components/Projects";
 import { Upload } from "./components/Upload";
 import { paletteFrom } from "./palette";
-import { busy, latestCandidates, latestVideo, stageOf } from "./stage";
+import { busy, latestCandidates, stageOf } from "./stage";
 import type { Model3D, ProjectSummary } from "./types";
 import { useProject } from "./useProject";
 
@@ -29,7 +29,6 @@ export default function App() {
   const stage = stageOf(project);
   const working = busy(stage);
   const candidates = project ? latestCandidates(project) : [];
-  const video = project ? latestVideo(project) : null;
   const finishes = project?.specs.finishes ?? {};
   const palette = useMemo(() => paletteFrom(project?.specs), [project?.specs]);
   const hex = (k: string) => {
@@ -59,7 +58,6 @@ export default function App() {
   // move to the tab that matches what just finished
   useEffect(() => {
     if (stage === "renders_ready" || stage === "rendering") setTab("renders");
-    if (stage === "done" || stage === "making_video") setTab("video");
   }, [stage]);
 
   const open = (id: string | null) => {
@@ -80,7 +78,7 @@ export default function App() {
     open(project_id);
   };
 
-  const start = async (kind: "render" | "video") => {
+  const start = async (kind: "render") => {
     if (!project) return;
     setNotice(null);
     try {
@@ -124,9 +122,6 @@ export default function App() {
             <>
               <button className="btn" disabled={working} onClick={() => start("render")}>
                 {candidates.length ? "New renders" : "Make renders"}
-              </button>
-              <button className="btn" disabled={working || !project.picked_render} onClick={() => start("video")}>
-                {video ? "New AI video" : "AI video"}
               </button>
             </>
           )}
@@ -209,24 +204,6 @@ export default function App() {
                     </figure>
                   ) : (
                     <Empty text="Open the 3D model tab and press “Record walkthrough” for a free video with exact walls." />
-                  )}
-                  {(video || stage === "making_video") && (
-                    <figure className="video-block">
-                      <figcaption>
-                        <strong>AI video</strong>
-                        <span className="muted small"> · made by Happy Horse from the picked render; it can bend walls</span>
-                      </figcaption>
-                      {video ? (
-                        <div className="video">
-                          <video src={video.url} autoPlay loop muted playsInline controls />
-                          <div className="video-side">
-                            {video.frame_url && <img src={video.frame_url} alt="3D still" />}
-                            <a className="btn ghost small" href={video.url} download>Download video</a>
-                            {video.frame_url && <a className="btn ghost small" href={video.frame_url} download>Download still</a>}
-                          </div>
-                        </div>
-                      ) : <Empty text="Happy Horse is making the video…" spin />}
-                    </figure>
                   )}
                 </div>
               )}

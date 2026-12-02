@@ -1,7 +1,7 @@
 // Shapes returned by the FastAPI backend.
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "stopped";
-export type StageName = "prepare" | "render" | "video";
+export type StageName = "prepare" | "render";
 
 export interface Job {
   id: number;
@@ -35,10 +35,8 @@ export interface Specs {
 export interface Render {
   id: number;
   job_id: number;
-  kind: "image" | "video";
+  kind: "image";
   url: string;
-  frame_url: string | null;
-  source_render: number | null;
   structural: number | null;
   hallucinations: number | null;
   total: number | null;

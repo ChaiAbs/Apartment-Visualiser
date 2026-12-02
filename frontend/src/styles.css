@@ -171,11 +171,11 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .project-title { margin: 18px 28px 0; font-size: 20px; }
 @media (max-width: 600px) { .project-list button { grid-template-columns: 1fr auto; } .project-list .small { grid-column: 1 / -1; } }
 
-/* video tab: walkthrough + AI video */
+/* video tab: the 3D walkthrough */
 .videos { display: flex; flex-direction: column; gap: 22px; }
 .video-block { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .video-block figcaption { font-size: 14px; }
-.videos .video video { height: 520px; }
+.videos .video video { height: 620px; }
 .viewer-actions { flex-wrap: wrap; justify-content: flex-end; }
 .viewer-actions .btn { white-space: nowrap; }
 .videos > .empty { min-height: 160px; }

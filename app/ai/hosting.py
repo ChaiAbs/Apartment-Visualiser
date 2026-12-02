@@ -1,8 +1,8 @@
 """
-The image and video models need a URL they can download our image from.
+NanoBanana needs a URL they can download our image from.
 
 - Deployed (PUBLIC_BASE_URL set): a signed link to our own file route that expires in minutes.
-- Local dev (no public address): upload to fal.ai's storage, the provider we already use.
+- Local dev (no public address): upload to fal.ai's file storage (needs FAL_KEY).
 """
 
 from __future__ import annotations
