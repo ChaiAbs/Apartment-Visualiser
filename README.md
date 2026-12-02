@@ -8,25 +8,6 @@ Upload a zip with the floor plan PDF, the project's brand guide and a few refere
 
 ---
 
-## What's new in v2
-
-Version 1 was a one-week prototype: it worked well for one person on one laptop, and the floor plan went to the image model as it was. Version 2 rebuilds it as a small full-stack product.
-
-| | v1 | v2 |
-|---|---|---|
-| Floor plan | Sent to NanoBanana as-is | **Walls, rooms and scale read from the PDF with code** (no AI). Clean plan generated for the image model |
-| 3D | AI video only | **Real 3D model** in the browser (Three.js), built from the PDF's walls. The AI video is still there |
-| Room list | Claude read it from the image | Read from the PDF text. Claude is only a fallback for scanned plans |
-| Users | One shared state: two users overwrote each other | Each visitor has their own projects. Every route is scoped to the session |
-| Jobs | Ran in a thread inside the web server; one shared progress feed and Stop button | **Job queue in the database**, with separate workers, per-job progress, heartbeats, retries and Stop |
-| Storage | Fixed file names on disk; floor plans uploaded to a public image host | **A folder per project**. Files are served only to their owner or through short-lived signed links |
-| Picking a render | The judge's pick was final | All candidates shown side by side with scores. The user can overrule, with a version check so two tabs can't clash |
-| Claude output | Free text, parsed with a hand-written JSON repair | **Structured outputs**: every reply is checked against a schema |
-| Frontend | About 680 lines of plain JavaScript | **React + TypeScript** |
-| Tests | One script | 21 backend tests, frontend type-check and tests, CI on every push |
-
----
-
 ## How it works
 
 ```mermaid
