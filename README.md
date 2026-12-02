@@ -1,196 +1,151 @@
 # PRiMAX · Apartment Visualiser
 
-Turn a 2D apartment floor plan into a furnished 2.5D render and cinematic 3D video — automatically, using AI.
+Turn a 2D apartment floor plan into a **3D model**, **furnished renders** and a **short 3D video**.
 
-Upload a zip file containing your floor plan PDF, reference renders, and brand guide. PRiMAX extracts the geometry, finishes, and brand identity from your documents, runs parallel AI renders, validates the best result, and produces a short orbit video — all from a single button press.
+Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser, cleans the plan, then uses AI only for what AI is good at here: finishes, furniture and style.
+
+![3D model](screenshots/3-model.png)
 
 ---
 
-## How It Works
+## What's new in v2
 
-The pipeline runs in two user-controlled stages.
+Version 1 was a one-week prototype: it worked well for one person on one laptop, and the floor plan went to the image model as it was. Version 2 rebuilds it as a small full-stack product.
 
-**Stage 1 — Generate**
-Extracts specs from your documents and produces a furnished 2.5D floor plan render using NanoBanana (image-to-image AI). Three renders are produced in parallel and scored by Claude Vision; the best one is selected automatically.
+| | v1 | v2 |
+|---|---|---|
+| Floor plan | Sent to NanoBanana as-is | **Walls, rooms and scale read from the PDF with code** (no AI). Clean plan generated for the image model |
+| 3D | AI video only | **Real 3D model** in the browser (Three.js), built from the PDF's walls. The AI video is still there |
+| Room list | Claude read it from the image | Read from the PDF text. Claude is only a fallback for scanned plans |
+| Users | One shared state: two users overwrote each other | Each visitor has their own projects. Every route is scoped to the session |
+| Jobs | Ran in a thread inside the web server; one shared progress feed and Stop button | **Job queue in the database**, with separate workers, per-job progress, heartbeats, retries and Stop |
+| Storage | Fixed file names on disk; floor plans uploaded to a public image host | **A folder per project**. Files are served only to their owner or through short-lived signed links |
+| Picking a render | The judge's pick was final | All candidates shown side by side with scores. The user can overrule, with a version check so two tabs can't clash |
+| Claude output | Free text, parsed with a hand-written JSON repair | **Structured outputs**: every reply is checked against a schema |
+| Frontend | About 680 lines of plain JavaScript | **React + TypeScript** |
+| Tests | One script | 21 backend tests, frontend type-check and tests, CI on every push |
 
-**Stage 2 — Continue**
-Takes the best 2.5D render and sends it to Happy Horse (image-to-video AI) to produce a short cinematic orbit video with a 3D snapshot frame extracted at a set timestamp.
+---
 
-You review the 2.5D render before committing to the video stage. If the render isn't right, hit **Regenerate** to re-run Stage 1 from scratch. When you're happy, hit **Continue**.
+## How it works
+
+```mermaid
+flowchart LR
+  B["Browser<br/>React + TypeScript + Three.js"] -->|"POST /api/projects (zip)"| API["FastAPI<br/>quick requests only"]
+  B -->|"GET /api/projects/:id · /api/jobs/:id"| API
+  API --> DB[("SQLite<br/>users · projects · jobs · renders")]
+  API --> FS[("Project folders<br/>plans · renders · videos")]
+  W["Workers<br/>(threads or separate processes)"] -->|"claim next queued job"| DB
+  W --> FS
+  W --> AI["Claude · NanoBanana · Happy Horse"]
+```
+
+Each upload creates a project and a **prepare** job. The user then starts **render** and **video** jobs. A job is a row in the `jobs` table.
+
+- **Claiming:** workers take the oldest queued job with one locked update, so no job runs twice.
+- **Progress:** workers report progress back to the row, and send a "still working" signal every 20 seconds, even while waiting on a slow AI call.
+- **Crashes:** if the signals stop, the job is retried. A worker that turns out to be alive after all can't overwrite the retry's result.
+- **Browser:** while a job runs, the page asks `GET /api/projects/:id` every second.
+
+| Stage | What happens | AI? |
+|---|---|---|
+| **Prepare** | Find the wall shapes (dark filled paths) and room labels in the PDF. Work out the scale from the labelled room sizes. Draw the clean plan and build the 3D model. Claude reads the brand guide and the permanent finishes from the photos, in parallel | Claude, for brand and finishes only |
+| **Render** | The clean plan goes to NanoBanana 3 times in parallel. Claude Vision scores each against the room list (layout /10, nothing invented /10). The best is picked in code | NanoBanana, Claude Vision |
+| **Video** | The picked render goes to Happy Horse (fal.ai) for a 4-second orbit video. ffmpeg takes a still | Happy Horse |
+
+### Reading the floor plan
+
+Architect PDFs usually draw walls as solid dark fills, furniture and tiles as thin lines, and room names as text. `app/floorplan.py` uses that:
+
+1. **Walls**: dark filled shapes, keeping only the biggest cluster, so logos in the info panel are dropped.
+2. **Rooms**: an upper-case label with a `W x D` line just below it.
+3. **Scale**: from each label, measure to the nearest walls left/right and up/down, compare with the written size, and take the median.
+4. **Clean plan**: redraw only the walls and room names. No furniture, tiles, dimensions or branding.
+5. **3D**: walls become boxes. The indoor floor is found by bridging openings and filling the enclosed area.
+
+If the PDF has no vector walls (a scan), the app falls back to cropping the image and asks Claude for the room list.
+
+**Known limits:** curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
 
 ---
 
 ## Screenshots
 
-### 1. Welcome Screen
-
-![Welcome](primax_Screenshots/intro.png)
-
-The landing page. Click **Attach Files** to upload a `.zip` containing your project assets. No configuration needed — everything is extracted automatically from the documents inside.
-
-**What to include in the zip:**
-- A PDF with `2d`, `floor`, or `plan` in the filename — the 2D floor plan (used for geometry and room extraction)
-- Any other PDF — treated as the brand guide (colours, mood, typography)
-- `.jpg` / `.jpeg` files — reference renders (interior photography, lifestyle shots)
-
----
-
-### 2. Project Loaded
-
-![Project Loaded](primax_Screenshots/upload.png)
-
-After upload, the workspace loads with:
-- **Floor plan** (top left) — the 2D plan rendered from the PDF
-- **Reference renders** (grid) — interior photos from the zip, used to guide finishes and material selection
-- **Brand card** (bottom left) — project name and brand colours extracted automatically from the brand PDF
-- **Generate button** — ready to start the pipeline
-
-The project name is shown in the top-right tag, derived from the zip filename.
-
----
-
-### 3. Stage 1 — Spec Extraction
-
-![Spec Extraction](primax_Screenshots/spec_Extraction.png)
-
-Hitting **Generate** kicks off Stage 1. The pipeline extracts three structured specs from your documents in parallel:
-
-- **Geometry spec** — room names, dimensions, and counts read from the floor plan PDF
-- **Finishes spec** — flooring, wall colours, and material choices inferred from the reference renders
-- **Brand spec** — primary colours, mood, and lighting style extracted from the brand PDF (cached after the first run — deterministic, so no need to re-extract)
-
-Progress is shown as a live percentage with a contextual quip. The log strip at the top scrolls with real-time pipeline output.
-
----
-
-### 4. Stage 1 — Parallel NanoBanana Renders + Validation
-
-![NanoBanana Parallel Runs](primax_Screenshots/nano%20banana%20done%20and%20validation.png)
-
-Once specs are extracted, the floor plan is uploaded once and submitted to NanoBanana three times simultaneously. Each run produces a furnished 2.5D top-down render applying the extracted geometry, finishes, and brand palette.
-
-All three renders complete, then Claude Vision scores each one against the original floor plan for:
-- **Structural accuracy** — correct room count, labels, dimensions, and layout fidelity
-- **Hallucinations** — phantom rooms, wrong annotations, or invented spaces
-
-The highest-scoring render is selected automatically as the best candidate. Progress reaches ~50% at the end of this stage.
-
----
-
-### 5. 2.5D Render Ready — Review Before Continuing
-
-![2.5D Render Ready](primax_Screenshots/final%20result%20movie%20and%20download%20of%203d.png)
-
-When Stage 1 completes, the best 2.5D render fills the main tile at full size. The strip on the left shows a **50%** badge — the pipeline is halfway through.
-
-Two actions are available:
-
-- **Regenerate** — discard the current render and re-run Stage 1 from scratch (new spec extraction + 3 new NanoBanana runs + re-validation). Brand spec is reused from cache.
-- **Continue** — accept the render and proceed to Stage 2 (Happy Horse video generation)
-
-This is the review checkpoint. You stay here as long as needed before committing to the video.
-
----
-
-### 6. Stage 2 — Happy Horse Video Generation
-
-![Happy Horse Generation](primax_Screenshots/generating%20movie.png)
-
-Clicking **Continue** starts Stage 2. The 2.5D render moves into the left strip as a thumbnail and the main tile shows live progress picking up from 50%.
-
-The best render is re-uploaded and submitted to Happy Horse with the prompt:
-
-> *"Zoom out and tilt camera to a 45-degree isometric angle, walls rising into view, revealing the apartment in three dimensions."*
-
-Progress crawls from 50% → 100% with milestones at submission (~58%), video download (~75%), and frame extraction (~90%).
-
----
-
-### 7. Final Result — Video + 3D Snapshot + Download
-
-![Final Result](primax_Screenshots/nano%20banana%20output.png)
-
-When the pipeline completes:
-
-- **Main tile** — the cinematic MP4 plays on loop
-- **2.5D Render strip** — the NanoBanana render thumbnail; click to expand into the main tile
-- **3D Render strip** — a PNG snapshot extracted from the video at 3.9 seconds; click to expand
-- **3D Snapshot button** — capture the current video frame as a still at any moment during playback
-- **Download** — set a count and download 1 or more copies of the snapshot as PNG (or a zip for multiples)
-
-Three header buttons are available at this stage:
-- **Regenerate** — re-run Stage 1 (fresh renders, brand spec stays cached)
-- **Regenerate Video** — re-run Stage 2 only, keeping the existing 2.5D render
-- **Restart** — reload the page and start a new project
-
----
-
-## Tech Stack
-
-| Component | Technology |
+| | |
 |---|---|
-| Backend | FastAPI (Python) |
-| Spec extraction | Claude claude-sonnet-4-6 (Anthropic) via document vision |
-| 2.5D rendering | NanoBanana (image-to-image) via imgbb hosting |
-| Render validation | Claude Vision — structural + hallucination scoring |
-| Video generation | Happy Horse (`alibaba/happy-horse/image-to-video`) via fal.ai |
-| Frame extraction | ffmpeg |
-| Frontend | Vanilla JS + SSE (Server-Sent Events) for real-time progress |
+| ![Upload](screenshots/1-upload.png) **Upload**: drop a zip with the plan, brand guide and photos | ![Preparing](screenshots/2-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes |
+| ![3D model](screenshots/3-model.png) **3D model**: built from the PDF's walls, in the finish colours from the photos. Cutaway or full-height walls | ![Clean plan](screenshots/4-clean.png) **Clean plan**: what the image model receives, next to the original |
+| ![Renders](screenshots/5-renders.png) **Renders**: three candidates with the judge's scores and notes. Pick any one for the video | ![Video](screenshots/6-video.png) **Video**: Happy Horse orbit video and a still, ready to download |
 
 ---
 
-## Setup
+## Run it locally
+
+Needs Python 3.13 and Node 22.
 
 ```bash
-# Clone and install
-git clone <repo>
-cd primax_validator
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-
-# Configure environment variables
-cp .env.example .env
-# Fill in: ANTHROPIC_API_KEY, FAL_KEY, IMGBB_API_KEY
-
-# Run
-uvicorn main:app --host 0.0.0.0 --port 8000
+cp .env.example .env          # add ANTHROPIC_API_KEY, NANOBANANA_API_KEY, FAL_KEY
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cd frontend && npm ci && npm run build && cd ..
+uvicorn app.main:app --port 8000
 ```
 
-Open `http://localhost:8000` in your browser.
+Open http://localhost:8000. By default the workers run inside the web app. To run them as their own process instead:
 
----
-
-## Input Zip Format
-
-```
-project.zip
-├── floor_plan_2d.pdf       # 2D plan (filename must contain "2d", "floor", or "plan")
-├── brand_guide.pdf         # Brand / style guide (any other PDF)
-├── render_01.jpg           # Reference interior renders
-├── render_02.jpg
-└── ...
+```bash
+RUN_WORKER_IN_PROCESS=0 uvicorn app.main:app --port 8000
+python -m app.worker --threads 2      # start as many copies as you like
 ```
 
-Renders can also be nested inside a `renders.zip` within the outer zip.
+For frontend development with hot reload, run `npm run dev` in `frontend/`. It forwards `/api` to port 8000.
 
----
+## Deploy on Render (free)
 
-## Project Structure
+1. On Render, **New → Blueprint** and pick this repo. It reads `render.yaml` and builds the `Dockerfile`.
+2. Fill in `ANTHROPIC_API_KEY`, `NANOBANANA_API_KEY`, `FAL_KEY`, and `PUBLIC_BASE_URL` (the service's `https://….onrender.com` address).
+
+The free plan has no separate background workers and wipes the disk on restart. So the workers run inside the web process and the database lives in `/tmp`: projects don't survive a redeploy. On a paid plan, add a persistent disk (or Postgres) and run `python -m app.worker` as a background worker service.
+
+## Tests
+
+```bash
+pytest -q                                   # backend: floor plan reading, job queue, API
+cd frontend && npm run typecheck && npm test
+```
+
+The backend tests use a made-up floor plan drawn in code and replace every AI call, so they're free and run offline. They cover:
+- walls, rooms and scale from the PDF
+- 6 workers claiming 30 jobs with no job taken twice
+- heartbeats keeping a slow job alive
+- a crashed worker's job being retried, then failed
+- a slow worker unable to overwrite its retry
+- the version check on picking a render
+- users not seeing each other's projects
+- signed links
+- the full upload → render → video flow
+
+CI runs all of it, plus a Docker build, on every push.
+
+## Project structure
 
 ```
-primax_validator/
-├── main.py                  # FastAPI app — upload, SSE stream, download endpoints
-├── pipeline.py              # Stage orchestration: run_nb_stage(), run_hh_stage()
-├── config.py                # Paths (DATA_DIR, CACHE_DIR, RENDERS_OUTPUT_DIR)
-├── agents/
-│   ├── geometry_agent.py    # Extracts room layout from floor plan PDF
-│   ├── spec_agent.py        # Extracts finishes from reference renders
-│   ├── brand_agent.py       # Extracts brand identity from brand PDF (cached)
-│   ├── refine_agent.py      # NanoBanana render runner — parallel x3, retry on failure
-│   ├── validator_agent.py   # Claude Vision scoring of render candidates
-│   └── happyhorse_agent.py  # Happy Horse video generation + ffmpeg frame extraction
-└── static/
-    ├── index.html
-    ├── app.js
-    └── style.css
+app/
+  main.py         API routes (FastAPI), session cookie, serves the built frontend
+  db.py           SQLite schema and queries: projects, jobs (claim, heartbeat, sweep), renders
+  worker.py       the worker loop: claim → run → record, with a heartbeat while it works
+  stages.py       what each job does: prepare, render, video
+  floorplan.py    walls, rooms, scale, clean plan and 3D model from the PDF
+  ingest.py       unpacks the zip; finds the floor plan by its content, not its name
+  storage.py      per-project folders and signed links
+  ai/             Claude (structured outputs), NanoBanana, Happy Horse, file hosting
+frontend/src/
+  App.tsx         layout; everything on screen is worked out from the project's stage
+  stage.ts        where the user is in the flow, from the project alone (tested)
+  components/     ModelViewer (Three.js), Renders, JobBar, Sidebar, Upload
+tests/            pytest suite with a generated floor plan
 ```
+
+## Tech stack
+
+FastAPI · SQLite · React 18 + TypeScript + Vite · Three.js · PyMuPDF · NumPy/SciPy · Claude (`claude-opus-5-5` by default, set `CLAUDE_MODEL` to change) · NanoBanana · Happy Horse on fal.ai · Docker · GitHub Actions · Render

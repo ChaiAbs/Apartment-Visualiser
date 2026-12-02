@@ -1,0 +1,48 @@
+import type { Job, Model3D, Project, ProjectSummary } from "./types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { credentials: "same-origin", ...init });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      detail = (await res.json()).detail ?? detail;
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  listProjects: () => request<ProjectSummary[]>("/api/projects"),
+  getProject: (id: string) => request<Project>(`/api/projects/${id}`),
+  getModel: (url: string) => request<Model3D>(url),
+  getJob: (id: number) => request<Job>(`/api/jobs/${id}`),
+
+  upload(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ project_id: string; job_id: number }>("/api/projects", { method: "POST", body: form });
+  },
+  startJob: (projectId: string, stage: "render" | "video") =>
+    request<Job>(`/api/projects/${projectId}/jobs`, json({ stage })),
+  stopJob: (jobId: number) => request<Job>(`/api/jobs/${jobId}/stop`, { method: "POST" }),
+  pick: (projectId: string, renderId: number, version: number) =>
+    request<{ picked_render: number; version: number }>(
+      `/api/projects/${projectId}/pick`,
+      json({ render_id: renderId, version }),
+    ),
+};

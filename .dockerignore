@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+storage
+sample
+sample.zip
+.env
+frontend/node_modules
+frontend/dist
+**/__pycache__
+primax_Screenshots
+screenshots

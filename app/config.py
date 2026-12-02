@@ -1,0 +1,32 @@
+"""Settings, all from environment variables (see .env.example)."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_ROOT = Path(os.environ.get("DATA_ROOT", BASE_DIR / "storage"))
+DB_PATH = Path(os.environ.get("DB_PATH", DATA_ROOT / "app.db"))
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
+
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
+
+# Public address of this app (e.g. https://apartment-visualiser.onrender.com).
+# When set, the image/video models fetch our files through short-lived signed links.
+# When empty (local dev), files are handed to fal.ai's storage instead.
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+SIGNING_SECRET = os.environ.get("SIGNING_SECRET", "dev-only-change-me")
+SIGNED_URL_TTL_S = int(os.environ.get("SIGNED_URL_TTL_S", "900"))
+
+# Workers: run inside the web process (free hosting has no separate worker service),
+# or set to 0 and start `python -m app.worker` separately.
+RUN_WORKER_IN_PROCESS = os.environ.get("RUN_WORKER_IN_PROCESS", "1") == "1"
+WORKER_THREADS = int(os.environ.get("WORKER_THREADS", "2"))
+JOB_STALE_AFTER_S = int(os.environ.get("JOB_STALE_AFTER_S", "180"))
+JOB_MAX_ATTEMPTS = int(os.environ.get("JOB_MAX_ATTEMPTS", "2"))
+
+RENDER_CANDIDATES = int(os.environ.get("RENDER_CANDIDATES", "3"))
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))

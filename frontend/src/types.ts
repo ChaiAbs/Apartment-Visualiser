@@ -1,0 +1,76 @@
+// Shapes returned by the FastAPI backend.
+
+export type JobStatus = "queued" | "running" | "done" | "failed" | "stopped";
+export type StageName = "prepare" | "render" | "video";
+
+export interface Job {
+  id: number;
+  project_id: string;
+  stage: StageName;
+  status: JobStatus;
+  progress: number;
+  message: string;
+  error: string | null;
+  log: string[];
+}
+
+export interface Colour {
+  name: string;
+  hex: string;
+  usage: string;
+}
+
+export interface Room {
+  name: string;
+  width_m: number;
+  depth_m: number;
+}
+
+export interface Specs {
+  geometry?: { rooms: Room[] };
+  brand?: { project?: string; primary_colours?: Colour[]; mood?: string };
+  finishes?: Record<string, { material?: string; description?: string; hex?: string } | string>;
+}
+
+export interface Render {
+  id: number;
+  job_id: number;
+  kind: "image" | "video";
+  url: string;
+  frame_url: string | null;
+  source_render: number | null;
+  structural: number | null;
+  hallucinations: number | null;
+  total: number | null;
+  notes: string | null;
+  is_best: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  status: "preparing" | "ready" | "failed";
+  version: number;
+  plan_source: "vector" | "raster" | null;
+  specs: Specs;
+  picked_render: number | null;
+  files: { plan: string | null; plan_clean: string | null; model: string | null; photos: string[] };
+  renders: Render[];
+  active_job: Job | null;
+  last_job: Job | null;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  status: string;
+  created_at: number;
+}
+
+export interface Model3D {
+  size: [number, number];
+  wall_height: number;
+  walls: [number, number, number, number][];
+  floor: [number, number, number, number][];
+  rooms: { name: string; x: number; z: number; width_m: number | null; depth_m: number | null }[];
+}

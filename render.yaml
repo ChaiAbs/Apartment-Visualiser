@@ -1,0 +1,28 @@
+# One-click deploy on Render's free plan: Dashboard → New → Blueprint → pick this repo.
+# Free web services sleep when idle and their disk is wiped on restart, so the worker
+# runs inside the web process and the SQLite database lives in /tmp.
+services:
+  - type: web
+    name: apartment-visualiser
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: NANOBANANA_API_KEY
+        sync: false
+      - key: FAL_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false   # e.g. https://apartment-visualiser.onrender.com
+      - key: SIGNING_SECRET
+        generateValue: true
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: RUN_WORKER_IN_PROCESS
+        value: "1"
+      - key: WORKER_THREADS
+        value: "2"
+      - key: DATA_ROOT
+        value: /tmp/data
