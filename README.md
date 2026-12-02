@@ -83,34 +83,6 @@ python -m app.worker --threads 2      # start as many copies as you like
 
 For frontend development with hot reload, run `npm run dev` in `frontend/`. It forwards `/api` to port 8000.
 
-## Deploy on Render (free)
-
-1. On Render, **New → Blueprint** and pick this repo. It reads `render.yaml` and builds the `Dockerfile`.
-2. Fill in `ANTHROPIC_API_KEY`, `NANOBANANA_API_KEY` and `PUBLIC_BASE_URL` (the service's `https://….onrender.com` address).
-
-The free plan has no separate background workers and wipes the disk on restart. So the workers run inside the web process and the database lives in `/tmp`: projects don't survive a redeploy. On a paid plan, add a persistent disk (or Postgres) and run `python -m app.worker` as a background worker service.
-
-## Tests
-
-```bash
-pytest -q                                   # backend: floor plan reading, job queue, API
-cd frontend && npm run typecheck && npm test
-```
-
-The backend tests use a made-up floor plan drawn in code and replace every AI call, so they're free and run offline. They cover:
-- walls, rooms and scale from the PDF
-- furniture: every room gets its pieces, nothing overlaps a wall or another piece, beds back onto walls, doorways stay clear
-- 6 workers claiming 30 jobs with no job taken twice
-- heartbeats keeping a slow job alive
-- a crashed worker's job being retried, then failed
-- a slow worker unable to overwrite its retry
-- the version check on picking a render
-- users not seeing each other's projects
-- signed links
-- the full upload → render → choose flow, and saving a walkthrough
-
-CI runs all of it, plus a Docker build, on every push.
-
 ## Project structure
 
 ```
