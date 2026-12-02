@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 
 interface Props {
-  onFile: (file: File) => Promise<void>;
+  onFile: (file: File, name: string) => Promise<void>;
+  onCancel: () => void;
 }
 
-export function Upload({ onFile }: Props) {
+export function Upload({ onFile, onCancel }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState("");
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +17,7 @@ export function Upload({ onFile }: Props) {
     setSending(true);
     setError(null);
     try {
-      await onFile(file);
+      await onFile(file, name);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -25,12 +27,21 @@ export function Upload({ onFile }: Props) {
 
   return (
     <div className="welcome">
-      <h1>Floor plan to furnished render and 3D, in one flow</h1>
+      <h1>New project</h1>
       <p className="muted">
         Upload a zip with the floor plan PDF, the brand guide PDF and some reference photos.
         The walls are read straight from the PDF, so the 3D model and the clean plan are exact.
         AI only adds finishes, furniture and style.
       </p>
+      <label className="field">
+        <span>Project name</span>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Ascent – Level 3, Apt 301 (optional, uses the zip name if empty)"
+          maxLength={80}
+        />
+      </label>
       <div
         className={`drop ${over ? "over" : ""}`}
         onClick={() => input.current?.click()}
@@ -49,6 +60,7 @@ export function Upload({ onFile }: Props) {
         <span className="muted small">Plan PDF · brand guide PDF · reference photos</span>
       </div>
       {error && <p className="error">{error}</p>}
+      <button className="btn ghost small cancel" onClick={onCancel} disabled={sending}>Cancel</button>
       <input ref={input} type="file" accept=".zip" hidden onChange={(e) => send(e.target.files?.[0])} />
     </div>
   );

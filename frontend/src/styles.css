@@ -140,3 +140,33 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 }
 .lightbox img { max-height: 100%; max-width: 100%; background: #fff; border-radius: 8px; }
 .viewer-actions { display: flex; gap: 8px; }
+
+/* projects page */
+.brand { cursor: pointer; }
+.projects { max-width: 820px; margin: 6vh auto; padding: 0 20px; }
+.projects-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.projects-head h1 { font-size: 26px; margin: 0; }
+.project-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.project-list button {
+  width: 100%; display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.project-list button:hover { border-color: var(--accent); }
+.project-name { font-weight: 600; }
+.badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.badge.ready { color: #7fd18b; background: #7fd18b1a; }
+.badge.failed { color: #f07070; background: #f070701a; }
+.badge.preparing { color: var(--accent); background: #e07a3a1a; }
+.empty-card { background: var(--panel); border: 1px dashed var(--line); border-radius: 18px; padding: 36px; text-align: center; }
+.empty-card p { max-width: 480px; margin: 0 auto 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-top: 24px; }
+.field span { font-size: 13px; color: var(--muted); }
+.field input {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px;
+  color: inherit; font: inherit;
+}
+.field input:focus { outline: none; border-color: var(--accent); }
+.cancel { margin-top: 16px; }
+.project-title { margin: 18px 28px 0; font-size: 20px; }
+@media (max-width: 600px) { .project-list button { grid-template-columns: 1fr auto; } .project-list .small { grid-column: 1 / -1; } }

@@ -124,3 +124,12 @@ def test_failed_stage_marks_job_failed(fake_ai, monkeypatch):
     run_queue()
     j = c.get(f"/api/jobs/{job['id']}").json()
     assert j["status"] == "failed" and "timed out" in j["error"]
+
+
+def test_upload_uses_the_given_name():
+    c = client()
+    z = make_zip({"Plan 2D.pdf": make_plan_pdf(), "Brand.pdf": make_brand_pdf()})
+    r = c.post("/api/projects", files={"file": ("x.zip", z, "application/zip")}, data={"name": "  Ascent Level 3  "})
+    pid = r.json()["project_id"]
+    assert c.get(f"/api/projects/{pid}").json()["name"] == "Ascent Level 3"
+    assert [p["name"] for p in c.get("/api/projects").json()] == ["Ascent Level 3"]

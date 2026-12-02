@@ -4,6 +4,7 @@ import { JobBar } from "./components/JobBar";
 import { ModelViewer } from "./components/ModelViewer";
 import { Renders } from "./components/Renders";
 import { Sidebar } from "./components/Sidebar";
+import { Projects } from "./components/Projects";
 import { Upload } from "./components/Upload";
 import { busy, latestCandidates, latestVideo, stageOf } from "./stage";
 import type { Model3D, ProjectSummary } from "./types";
@@ -12,10 +13,12 @@ import { useProject } from "./useProject";
 type Tab = "clean" | "model" | "renders" | "video";
 
 const projectFromHash = () => window.location.hash.match(/^#\/p\/(\w+)/)?.[1] ?? null;
+const creatingFromHash = () => window.location.hash === "#/new";
 
 export default function App() {
   const [projectId, setProjectId] = useState<string | null>(projectFromHash);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [creating, setCreating] = useState(creatingFromHash);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const { project, error, refresh, setProject } = useProject(projectId);
   const [model, setModel] = useState<Model3D | null>(null);
   const [tab, setTab] = useState<Tab>("model");
@@ -33,7 +36,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    const onHash = () => setProjectId(projectFromHash());
+    const onHash = () => {
+      setProjectId(projectFromHash());
+      setCreating(creatingFromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -55,13 +61,20 @@ export default function App() {
   }, [stage]);
 
   const open = (id: string | null) => {
-    window.location.hash = id ? `#/p/${id}` : "";
+    window.location.hash = id ? `#/p/${id}` : "#/";
     setProjectId(id);
+    setCreating(false);
     setTab("model");
   };
 
-  const upload = async (file: File) => {
-    const { project_id } = await api.upload(file);
+  const newProject = () => {
+    window.location.hash = "#/new";
+    setProjectId(null);
+    setCreating(true);
+  };
+
+  const upload = async (file: File, name: string) => {
+    const { project_id } = await api.upload(file, name);
     open(project_id);
   };
 
@@ -93,7 +106,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand">
+        <div className="brand" onClick={() => open(null)} role="link" title="All projects">
           <span className="mark">PR<b>i</b>MAX</span>
           <span className="sub">Apartment Visualiser</span>
         </div>
@@ -108,19 +121,19 @@ export default function App() {
               </button>
             </>
           )}
-          <select value={projectId ?? ""} onChange={(e) => open(e.target.value || null)}>
-            <option value="">+ New project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          {projectId && (
+            <button className="btn ghost" onClick={() => open(null)}>← All projects</button>
+          )}
         </div>
       </header>
 
-      {!projectId && <Upload onFile={upload} />}
+      {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
+      {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} />}
       {projectId && error && <p className="error pad">{error}</p>}
 
       {project && (
+        <>
+        <h2 className="project-title">{project.name}</h2>
         <div className="workspace">
           <Sidebar project={project} onOpen={setLightbox} />
           <main>
@@ -182,6 +195,7 @@ export default function App() {
             </section>
           </main>
         </div>
+        </>
       )}
 
       {lightbox && (

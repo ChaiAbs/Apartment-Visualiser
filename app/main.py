@@ -14,7 +14,7 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -73,11 +73,13 @@ def list_projects(uid: str = Depends(current_user)):
 
 
 @app.post("/api/projects", status_code=201)
-async def create_project(file: UploadFile = File(...), uid: str = Depends(current_user)):
+async def create_project(file: UploadFile = File(...), name: str = Form(""),
+                         uid: str = Depends(current_user)):
     data = await file.read()
     if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"Zip is larger than {config.MAX_UPLOAD_MB} MB")
-    name = Path(file.filename or "project").stem.replace("_", " ").replace("-", " ").strip() or "Project"
+    name = name.strip()[:80] or (
+        Path(file.filename or "project").stem.replace("_", " ").replace("-", " ").strip() or "Project")
     pid = db.create_project(uid, name)
     try:
         found = ingest.unpack(pid, data)

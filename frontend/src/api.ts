@@ -32,9 +32,10 @@ export const api = {
   getModel: (url: string) => request<Model3D>(url),
   getJob: (id: number) => request<Job>(`/api/jobs/${id}`),
 
-  upload(file: File) {
+  upload(file: File, name = "") {
     const form = new FormData();
     form.append("file", file);
+    form.append("name", name);
     return request<{ project_id: string; job_id: number }>("/api/projects", { method: "POST", body: form });
   },
   startJob: (projectId: string, stage: "render" | "video") =>
