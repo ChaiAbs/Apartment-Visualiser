@@ -30,7 +30,11 @@ export default function App() {
   const working = busy(stage);
   const candidates = project ? latestCandidates(project) : [];
   const finishes = project?.specs.finishes ?? {};
-  const palette = useMemo(() => paletteFrom(project?.specs), [project?.specs]);
+  // the page re-fetches the project every second while a job runs; compare the colours by value
+  // so the 3D view isn't rebuilt (and its camera reset) when nothing actually changed
+  const specsKey = JSON.stringify(project?.specs ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const palette = useMemo(() => paletteFrom(project?.specs), [specsKey]);
   const hex = (k: string) => {
     const f = finishes[k];
     return typeof f === "object" && f?.hex ? f.hex : undefined;

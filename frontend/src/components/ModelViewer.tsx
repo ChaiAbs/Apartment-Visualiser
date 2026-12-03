@@ -40,6 +40,8 @@ export function ModelViewer({
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  // where the user left the camera, kept across rebuilds (e.g. the furniture switch)
+  const viewRef = useRef<{ position: THREE.Vector3; target: THREE.Vector3; model: Model3D } | null>(null);
   const [furnished, setFurnished] = useState(true);
   const hasFurniture = (model.furniture?.length ?? 0) > 0;
   const wallHeight = 1.1;   // low walls, so you can see into every room
@@ -61,6 +63,11 @@ export function ModelViewer({
     camera.position.set(centre.x + W * 0.9, Math.max(W, D) * 1.1, centre.z + D * 1.1);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(centre);
+    const saved = viewRef.current;
+    if (saved && saved.model === model) {
+      camera.position.copy(saved.position);
+      controls.target.copy(saved.target);
+    }
     controls.maxPolarAngle = Math.PI / 2.1;
     controls.enableDamping = true;
 
@@ -126,6 +133,7 @@ export function ModelViewer({
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();
+      viewRef.current = { position: camera.position.clone(), target: controls.target.clone(), model };
       controls.dispose();
       renderer.dispose();
       scene.traverse((o) => {
