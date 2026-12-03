@@ -113,16 +113,14 @@ def get_project(pid: str, uid: str = Depends(current_user)):
         "files": {
             "plan": file_url(pid, "plan.png") if (d / "plan.png").exists() else None,
             "plan_clean": file_url(pid, "plan_clean.png") if (d / "plan_clean.png").exists() else None,
-            "plan_styled": file_url(pid, "plan_styled.png") if (d / "plan_styled.png").exists() else None,
             "model": f"/api/projects/{pid}/model" if (d / "model.json").exists() else None,
             "photos": [file_url(pid, storage.rel(pid, ph)) for ph in photos],
-            "walkthrough": next((file_url(pid, w.name) for w in sorted(d.glob("walkthrough.*"))), None),
         },
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "kind": r["kind"], "url": file_url(pid, r["path"]),
             "structural": r["structural"], "hallucinations": r["hallucinations"], "total": r["total"],
             "notes": r["notes"], "is_best": bool(r["is_best"]), "checks": r.get("checks"),
-            "ai_url": file_url(pid, r.get("ai_path")), "check_url": file_url(pid, r.get("diff_path")),
+            "plain_url": file_url(pid, r.get("plain_path")), "flags_url": file_url(pid, r.get("diff_path")),
         } for r in renders if r["kind"] == "image"],
         "active_job": _job_out(active) if active else None,
         "last_job": _job_out(jobs[0]) if jobs else None,
@@ -137,33 +135,13 @@ def get_model(pid: str, uid: str = Depends(current_user)):
     if not path.exists():
         raise HTTPException(404, "No 3D model for this plan")
     model = json.loads(path.read_text())
-    if "room_boxes" not in model and (d / "input" / "plan.pdf").exists():
+    if "paving" not in model and (d / "input" / "plan.pdf").exists():
         # projects made before furniture existed: rebuild once from the plan
         plan = floorplan.read_plan((d / "input" / "plan.pdf").read_bytes())
         if plan:
             model = floorplan.model_3d(plan)
             path.write_text(json.dumps(model))
     return JSONResponse(model)
-
-
-WALKTHROUGH_TYPES = {"video/webm": "webm", "video/mp4": "mp4"}
-
-
-@app.post("/api/projects/{pid}/walkthrough", status_code=201)
-async def save_walkthrough(pid: str, file: UploadFile = File(...), uid: str = Depends(current_user)):
-    """The browser records the 3D model and sends the clip here, so it's kept with the project."""
-    own_project(pid, uid)
-    ext = WALKTHROUGH_TYPES.get((file.content_type or "").split(";")[0])
-    if not ext:
-        raise HTTPException(415, "Walkthrough must be a WebM or MP4 video")
-    data = await file.read()
-    if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, "Video is too large")
-    d = storage.project_dir(pid)
-    for old in d.glob("walkthrough.*"):
-        old.unlink()
-    (d / f"walkthrough.{ext}").write_bytes(data)
-    return {"url": file_url(pid, f"walkthrough.{ext}")}
 
 
 class NewJob(BaseModel):

@@ -45,7 +45,8 @@ def run_one(worker_name: str) -> bool:
     threading.Thread(target=_keep_alive, args=(job["id"], worker_name, done), daemon=True).start()
     try:
         result = STAGES[job["stage"]](Job(job["id"], job["project_id"]))
-        db.finish_job(job["id"], "done", result=result, worker=worker_name)
+        if db.finish_job(job["id"], "done", result=result, worker=worker_name) and result.get("then"):
+            db.create_job(job["project_id"], job["user_id"], result["then"])   # e.g. prepare → render
     except Stopped:
         db.finish_job(job["id"], "stopped", worker=worker_name)
     except Exception as e:  # the job failed; the worker carries on

@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS renders (
     notes           TEXT,
     checks          TEXT,                              -- JSON: code checks (walls kept, invented, floor ΔE, brand kept)
     ai_path         TEXT,                              -- the model's raw output, before the real walls go back on
-    diff_path       TEXT,                              -- what the checks flagged, drawn on the image
+    plain_path      TEXT,                              -- the final image without room labels
+    diff_path       TEXT,                              -- see-through layer marking what the checks flagged
     is_best         INTEGER NOT NULL DEFAULT 0,
     created_at      REAL NOT NULL
 );
@@ -116,7 +117,7 @@ def init() -> None:
         config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = connect()
         conn.executescript(SCHEMA)
-        for table, col in (("projects", "style_from"), ("renders", "checks"), ("renders", "ai_path"), ("renders", "diff_path")):
+        for table, col in (("projects", "style_from"), ("renders", "checks"), ("renders", "ai_path"), ("renders", "plain_path"), ("renders", "diff_path")):
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
             if col not in cols:   # databases made before these columns existed
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")

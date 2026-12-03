@@ -9,13 +9,13 @@ const job = (stage: Job["stage"], status: Job["status"] = "running"): Job => ({
 const render = (id: number, job_id: number, total: number, kind: Render["kind"] = "image"): Render => ({
   id, job_id, kind, url: "",
   structural: total / 2, hallucinations: total / 2, total, notes: null, is_best: false,
-  checks: null, ai_url: null, check_url: null,
+  checks: null, plain_url: null, flags_url: null,
 });
 
 const project = (over: Partial<Project> = {}): Project => ({
   id: "p", name: "Test", status: "ready", version: 1, plan_source: "vector", specs: {},
   picked_render: null, style_from: null,
-  files: { plan: null, plan_clean: null, plan_styled: null, model: null, photos: [], walkthrough: null },
+  files: { plan: null, plan_clean: null, model: null, photos: [] },
   renders: [], active_job: null, last_job: null, ...over,
 });
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from statistics import median
@@ -52,6 +53,8 @@ class Plan:
     bbox: tuple[float, float, float, float]       # walls bounding box, PDF points
     walls: list[list[tuple[float, float]]]        # wall outlines, PDF points
     outlines: list[tuple[list[tuple[float, float]], float]] = field(default_factory=list)
+    lines: list[list[tuple[float, float]]] = field(default_factory=list)   # every stroke in the plan
+    long_lines: list[tuple[tuple[float, float], tuple[float, float]]] = field(default_factory=list)  # straight, ≥ 0.8 m
     rooms: list[Room] = field(default_factory=list)
     metres_per_pt: float = 0.03528                 # 1:100 on paper until calibrated
 
@@ -177,8 +180,7 @@ def read_plan(pdf_bytes: bytes) -> Plan | None:
         r = d["rect"]
         inside = r.x1 >= area.x0 - 5 and r.x0 <= area.x1 + 5 and r.y1 >= area.y0 - 5 and r.y0 <= area.y1 + 5
         if d["type"] == "s" and w >= 1.0 and inside:
-            for sp in _subpaths(d["items"], min_points=2):
-                outlines.append((sp, w))
+            outlines.extend((sp, w) for sp in _subpaths(d["items"], min_points=2))
 
     pad = 20
     label_area = fitz.Rect(area.x0 - pad, area.y0 - pad, area.x1 + pad, area.y1 + pad)
@@ -190,7 +192,29 @@ def read_plan(pdf_bytes: bytes) -> Plan | None:
         rooms=_rooms_from_text(page, label_area),
     )
     plan.metres_per_pt = calibrate_scale(plan)
+    _add_surroundings(plan, drawings, area)
     return plan
+
+
+def _add_surroundings(plan: Plan, drawings: list, area: fitz.Rect, reach_m: float = 4.0) -> None:
+    """
+    Keep every line drawn within `reach_m` of the walls (terraces and balconies often stick out
+    past them), and grow the plan's area to include them. A drawing only counts if it sits fully
+    inside that zone, so a page border, title block or info panel can't drag the area out.
+    """
+    reach = reach_m / plan.metres_per_pt
+    zone = fitz.Rect(area.x0 - reach, area.y0 - reach, area.x1 + reach, area.y1 + reach)
+    min_len = 0.8 / plan.metres_per_pt
+    x0, y0, x1, y1 = plan.bbox
+    for d in drawings:
+        if d["type"] not in ("s", "fs") or not zone.contains(d["rect"]):
+            continue
+        plan.lines.extend(_subpaths(d["items"], min_points=2))
+        plan.long_lines.extend((tuple(it[1]), tuple(it[2])) for it in d["items"]
+                               if it[0] == "l" and math.dist(it[1], it[2]) >= min_len)
+        r = d["rect"]
+        x0, y0, x1, y1 = min(x0, r.x0), min(y0, r.y0), max(x1, r.x1), max(y1, r.y1)
+    plan.bbox = (x0, y0, x1, y1)
 
 
 # ── scale ────────────────────────────────────────────────────────────────────
@@ -316,6 +340,52 @@ def _boxes(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
     return boxes
 
 
+def _paving(plan: Plan, walls: np.ndarray, indoor: np.ndarray, ppp: float, ox: float, oy: float) -> np.ndarray:
+    """
+    Outdoor floor the plan draws: terraces, balconies, courtyards, whatever they're called.
+
+    1. Everything the drawing encloses (all its lines, small gaps closed) that is outside
+       the indoor floor is paving.
+    2. Architects draw paving as a grid of long straight lines. Areas dense with those,
+       joined onto step 1, are paving too: that takes back the strip of terrace the indoor
+       fill spilled into (glass doors are thin lines, not walls). Furniture is drawn with
+       short or curved lines, so a sofa beside the glass doesn't count.
+    """
+    h, w = walls.shape
+    tx = lambda x, y: ((x - ox) * ppp, (y - oy) * ppp)
+    every, long_ = Image.new("L", (w, h), 0), Image.new("L", (w, h), 0)
+    de, dl = ImageDraw.Draw(every), ImageDraw.Draw(long_)
+    for sp in plan.lines:
+        de.line([tx(*p) for p in sp], fill=255)
+    for a, b in plan.long_lines:
+        dl.line([tx(*a), tx(*b)], fill=255)
+    lines = (np.asarray(every) > 0) & ~walls
+    grid = (np.asarray(long_) > 0) & ~walls
+    del every, long_, de, dl
+
+    g = int(0.6 / CELL_M)
+    closed = ndimage.binary_closing(np.pad(lines | walls, g), np.ones((g, g)))[g:-g, g:-g]
+    drawn = ndimage.binary_fill_holes(closed) & ~walls
+    outside = drawn & ~indoor
+    if not outside.any():
+        return outside
+
+    dense = ndimage.uniform_filter(grid.astype(np.float32), size=12) > 0.1
+    dense = ndimage.binary_opening(dense, np.ones((6, 6))) & drawn
+    lab, _ = ndimage.label(dense | outside)
+    touching = np.setdiff1d(np.unique(lab[outside]), [0])
+    paving = ndimage.binary_closing(np.isin(lab, touching), iterations=2) & drawn
+    # drop hairline slivers along windows: keep the indoor part only where it's a real area
+    spill = ndimage.binary_opening(paving & indoor, np.ones((8, 8)))
+    paving = (paving & ~indoor) | spill
+    # tiny specks (a door swing outside, a logo corner) aren't terraces
+    lab, n = ndimage.label(paving)
+    if n:
+        sizes = ndimage.sum(paving, lab, range(1, n + 1))
+        paving = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s * CELL_M ** 2 >= 1.0])
+    return paving
+
+
 def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
     """
     Walls as boxes and the indoor floor as tiles, in metres, ready for Three.js.
@@ -333,6 +403,8 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
     closed = ndimage.minimum_filter(ndimage.maximum_filter(padded, size=g, mode="constant", origin=-1),
                                     size=g, mode="constant").astype(bool)
     indoor = ndimage.binary_fill_holes(closed)[g:-g, g:-g] & ~walls
+    paving = _paving(plan, walls, indoor, ppp, ox, oy)
+    indoor &= ~paving
 
     def to_m(b):
         c, r, bw, bh = b
@@ -345,6 +417,7 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
         "wall_height": wall_height_m,
         "walls": [to_m(b) for b in _boxes(walls)],
         "floor": [to_m(b) for b in _boxes(indoor)],
+        "paving": [to_m(b) for b in _boxes(paving)],
         "rooms": [
             {"name": r.name,
              "x": round((r.x - ox) * ppp * CELL_M, 2),
@@ -358,10 +431,30 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
         labels = [{"name": r.name, "row": int((r.y - oy) * ppp), "col": int((r.x - ox) * ppp),
                    "width_m": r.width_m, "depth_m": r.depth_m} for r in plan.rooms]
         model["furniture"], model["room_boxes"] = furnish.furnish_with_rooms(
-            labels, walls, with_lines & ~walls, indoor, CELL_M)
+            labels, walls, with_lines & ~walls, indoor, CELL_M, paving=paving)
     except Exception:  # furniture is a nice-to-have; never lose the model over it
         log.exception("furnishing failed")
         model["furniture"], model["room_boxes"] = [], []
+    return _crop(model, walls | indoor | paving)
+
+
+def _crop(model: dict, content: np.ndarray, margin_m: float = 0.3) -> dict:
+    """Trim empty space (dimension lines etc. near the plan widen the area) to walls + floors."""
+    rows, cols = np.nonzero(content)
+    if not len(rows):
+        return model
+    m = int(margin_m / CELL_M)
+    r0, c0 = max(0, rows.min() - m), max(0, cols.min() - m)
+    r1, c1 = min(content.shape[0], rows.max() + 1 + m), min(content.shape[1], cols.max() + 1 + m)
+    dx, dz = round(c0 * CELL_M, 3), round(r0 * CELL_M, 3)
+    shift = lambda b: [round(b[0] - dx, 3), round(b[1] - dz, 3), b[2], b[3]]
+    for key in ("walls", "floor", "paving"):
+        model[key] = [shift(b) for b in model[key]]
+    for items in (model["rooms"], model.get("furniture", []), model.get("room_boxes", [])):
+        for it in items:
+            it["x"] = round(it["x"] - dx, 3)
+            it["z"] = round(it["z"] - dz, 3)
+    model["size"] = [round(float(c1 - c0) * CELL_M, 2), round(float(r1 - r0) * CELL_M, 2)]
     return model
 
 

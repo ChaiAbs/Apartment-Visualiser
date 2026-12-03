@@ -53,8 +53,8 @@ export interface Render {
   notes: string | null;
   is_best: boolean;
   checks: Checks | null;
-  ai_url: string | null;
-  check_url: string | null;
+  plain_url: string | null;
+  flags_url: string | null;
 }
 
 export interface Project {
@@ -69,10 +69,8 @@ export interface Project {
   files: {
     plan: string | null;
     plan_clean: string | null;
-    plan_styled: string | null;
     model: string | null;
     photos: string[];
-    walkthrough: string | null;
   };
   renders: Render[];
   active_job: Job | null;
@@ -91,8 +89,10 @@ export interface Model3D {
   wall_height: number;
   walls: [number, number, number, number][];
   floor: [number, number, number, number][];
+  paving?: [number, number, number, number][];
   rooms: { name: string; x: number; z: number; width_m: number | null; depth_m: number | null }[];
   furniture?: Piece[];
+  room_boxes?: { name: string; kind: string; x: number; z: number; w: number; d: number }[];
 }
 
 /** One piece of furniture: centre (x, z) in metres, w along its back, d front-to-back,

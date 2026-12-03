@@ -34,7 +34,7 @@ export function Upload({ onFile, onCancel, projects }: Props) {
       <p className="muted">
         Upload a zip with the floor plan PDF, the brand guide PDF and some reference photos.
         The walls are read straight from the PDF, so the 3D model and the clean plan are exact.
-        AI only adds finishes, furniture and style.
+        Furniture is placed by code, and photo-real renders start by themselves once the plan is read.
       </p>
       <label className="field">
         <span>Project name</span>

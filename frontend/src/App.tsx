@@ -11,7 +11,7 @@ import { busy, latestCandidates, stageOf } from "./stage";
 import type { Model3D, ProjectSummary } from "./types";
 import { useProject } from "./useProject";
 
-type Tab = "clean" | "model" | "renders" | "video";
+type Tab = "model" | "renders";
 
 const projectFromHash = () => window.location.hash.match(/^#\/p\/(\w+)/)?.[1] ?? null;
 const creatingFromHash = () => window.location.hash === "#/new";
@@ -89,13 +89,6 @@ export default function App() {
     }
   };
 
-  const saveWalkthrough = async (video: Blob) => {
-    if (!project) return;
-    await api.saveWalkthrough(project.id, video);
-    await refresh();
-    setTab("video");
-  };
-
   const pick = async (renderId: number) => {
     if (!project) return;
     try {
@@ -118,13 +111,6 @@ export default function App() {
           <span className="sub">Apartment Visualiser</span>
         </div>
         <div className="actions">
-          {project && stage !== "preparing" && stage !== "prepare_failed" && (
-            <>
-              <button className="btn" disabled={working} onClick={() => start("render")}>
-                {candidates.length ? "New renders" : "Make renders"}
-              </button>
-            </>
-          )}
           {projectId && (
             <button className="btn ghost" onClick={() => open(null)}>← All projects</button>
           )}
@@ -160,9 +146,7 @@ export default function App() {
             <nav className="tabs">
               {([
                 ["model", "3D model"],
-                ["clean", "Plans"],
-                ["renders", `Renders${candidates.length ? ` (${candidates.length})` : ""}`],
-                ["video", "Video"],
+                ["renders", "Renders"],
               ] as [Tab, string][]).map(([key, text]) => (
                 <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
                   {text}
@@ -172,52 +156,24 @@ export default function App() {
 
             <section className="stage">
               {tab === "model" && (model
-                ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")}
-                    palette={palette} onRecorded={saveWalkthrough} />
+                ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")} palette={palette} />
                 : <Empty text={stage === "preparing" ? "Reading the walls from the PDF…"
                     : project.plan_source === "raster" ? "This plan is a scan, so there are no wall lines to build 3D from."
                     : "No 3D model yet."} />)}
 
-              {tab === "clean" && (project.files.plan_clean
-                ? <div className="compare">
-                    <figure><figcaption>Original PDF</figcaption><img src={project.files.plan!} alt="" /></figure>
-                    {project.files.plan_styled
-                      ? <figure>
-                          <figcaption>Drawn by code and sent to NanoBanana: exact walls, furniture placed, brand colours. It only restyles this</figcaption>
-                          <img src={project.files.plan_styled} alt="" />
-                        </figure>
-                      : <figure><figcaption>Clean plan</figcaption><img src={project.files.plan_clean} alt="" /></figure>}
-                  </div>
-                : <Empty text="Preparing the clean plan…" />)}
-
-              {tab === "renders" && (stage === "rendering" && !candidates.length
-                ? <Empty text="NanoBanana is restyling three versions; each is checked by code as it comes back…" spin />
-                : candidates.length
-                  ? <Renders candidates={candidates} pickedId={project.picked_render} locked={working}
-                      onPick={pick} onOpen={setLightbox} />
-                  : <Empty text="Press “Make renders”: NanoBanana restyles the furnished plan, and code checks every result." />)}
-
-              {tab === "video" && (
-                <div className="videos">
-                  {project.files.walkthrough ? (
-                    <figure className="video-block">
-                      <figcaption>
-                        <strong>3D walkthrough</strong>
-                        <span className="muted small"> · recorded from the 3D model, so walls and rooms are exact</span>
-                      </figcaption>
-                      <div className="video">
-                        <video src={project.files.walkthrough} autoPlay loop muted playsInline controls />
-                        <div className="video-side">
-                          <a className="btn ghost small" href={project.files.walkthrough} download>Download walkthrough</a>
-                          <button className="btn ghost small" onClick={() => setTab("model")}>Record again</button>
-                        </div>
-                      </div>
-                    </figure>
-                  ) : (
-                    <Empty text="Open the 3D model tab and press “Record walkthrough” for a free video with exact walls." />
-                  )}
-                </div>
-              )}
+              {tab === "renders" && (candidates.length && stage !== "rendering"
+                ? <Renders candidates={candidates} pickedId={project.picked_render} locked={working}
+                    onPick={pick} onRetry={() => start("render")} onOpen={setLightbox} />
+                : stage === "rendering" || stage === "preparing"
+                  ? <Empty spin text={stage === "preparing"
+                      ? "Reading the plan. Renders start by themselves once it's ready…"
+                      : "NanoBanana is making three versions; code checks each one as it comes back…"} />
+                  : project.plan_source === "raster"
+                    ? <Empty text="This plan is a scan, so renders can't be checked against its walls." />
+                    : <div className="empty">
+                        <p>No renders yet.</p>
+                        <button className="btn" disabled={working} onClick={() => start("render")}>Make renders</button>
+                      </div>)}
             </section>
           </main>
         </div>

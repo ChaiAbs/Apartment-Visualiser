@@ -219,10 +219,9 @@ def draw(model: dict, palette: dict) -> tuple[Image.Image, dict]:
     stone = (214, 208, 198)
     masks["terrace"] = Image.new("1", size, 0)
     md["terrace"] = ImageDraw.Draw(masks["terrace"])
-    for r in model.get("room_boxes", []):
-        if r["kind"] == "terrace":
-            draw.rectangle(box(r["x"], r["z"], r["w"], r["d"]), fill=stone)
-            md["terrace"].rectangle(box(r["x"], r["z"], r["w"], r["d"]), fill=1)
+    for x, z, w, d in model.get("paving", []):          # terraces/balconies, as the plan draws them
+        draw.rectangle(box(x, z, w, d), fill=stone)
+        md["terrace"].rectangle(box(x, z, w, d), fill=1)
 
     pieces = model.get("furniture", [])
     accent = rgb(palette["accent"])
@@ -268,7 +267,7 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
-def overlay(ai: Image.Image, masks: dict, wall_colour: tuple = WALL) -> Image.Image:
+def overlay(ai: Image.Image, masks: dict, wall_colour: tuple = WALL, labels: bool = True) -> Image.Image:
     """
     Paint the exact walls and room names over the AI image (already aligned to our
     drawing and resized to `ai.size`). Whatever the model did to the walls or the
@@ -279,6 +278,8 @@ def overlay(ai: Image.Image, masks: dict, wall_colour: tuple = WALL) -> Image.Im
     sx, sy = out.width / w0, out.height / h0
     wall = Image.fromarray(masks["walls"].astype(np.uint8) * 255).resize(out.size, Image.NEAREST)
     out.paste(Image.new("RGB", out.size, wall_colour), (0, 0), wall)
+    if not labels:
+        return out
 
     d = ImageDraw.Draw(out, "RGBA")
     big, small = _font(int(0.2 * PX_PER_M * sx)), _font(int(0.15 * PX_PER_M * sx))

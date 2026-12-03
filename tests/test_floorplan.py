@@ -53,3 +53,16 @@ def test_clean_image_has_no_furniture_lines():
 def test_geometry_spec_shape():
     spec = floorplan.geometry_spec(floorplan.read_plan(make_plan_pdf()))
     assert {"name": "Study", "width_m": 3.0, "depth_m": 3.0} in spec["rooms"]
+
+
+def test_terrace_gets_paving_from_the_drawing_whatever_its_name():
+    model = floorplan.model_3d(floorplan.read_plan(make_plan_pdf(terrace=True)))
+    paving = sum(w * d for _, _, w, d in model["paving"])
+    floor = sum(w * d for _, _, w, d in model["floor"])
+    assert 5.0 < paving < 7.0          # the 3 x 2 m terrace
+    assert 18 < floor < 24             # the rooms are still timber, untouched
+
+
+def test_no_terrace_no_paving():
+    model = floorplan.model_3d(floorplan.read_plan(make_plan_pdf()))
+    assert model["paving"] == []

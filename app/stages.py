@@ -91,7 +91,10 @@ def prepare(job: Job) -> dict:
         job.progress(90, "Drawing the furnished plan in the project's colours")
         draw_styled_plan(pid, all_specs)
     db.update_project(pid, status="ready", plan_source=source, specs=all_specs)
-    return {"plan_source": source, "rooms": len(geometry.get("rooms", []))}
+    out = {"plan_source": source, "rooms": len(geometry.get("rooms", []))}
+    if config.AUTO_RENDER and (d / "model.json").exists():
+        out["then"] = "render"     # the worker queues the render job straight after this one
+    return out
 
 
 # ── render ───────────────────────────────────────────────────────────────────
@@ -110,7 +113,7 @@ def _refresh_model(pid: str) -> None:
     """Models saved before room rectangles existed are rebuilt once from the plan."""
     d = storage.project_dir(pid)
     model = json.loads((d / "model.json").read_text())
-    if "room_boxes" not in model and (d / "input" / "plan.pdf").exists():
+    if "paving" not in model and (d / "input" / "plan.pdf").exists():
         plan = floorplan.read_plan((d / "input" / "plan.pdf").read_bytes())
         if plan:
             (d / "model.json").write_text(json.dumps(floorplan.model_3d(plan)))
@@ -125,13 +128,17 @@ def _style_reference(project: dict) -> tuple[str, Path] | None:
     return (sib["id"], storage.path_in_project(sib["id"], r["path"])) if r else None
 
 
-def _diff_image(aligned: np.ndarray, masks: dict, result: dict) -> Image.Image:
-    """The AI image with what the checks flagged: red = added to empty floor, blue = wall lost."""
-    a = aligned.astype(np.float32) * 0.55 + 110
+def _flags_overlay(aligned: np.ndarray, masks: dict, result: dict, size: tuple[int, int]) -> Image.Image:
+    """
+    A see-through layer, the same size as the final image, marking what the checks flagged:
+    red = something added to empty floor, blue = a wall the AI lost. Shown on top in the app,
+    never baked into the image.
+    """
     dark = (aligned @ np.array([0.2126, 0.7152, 0.0722], np.float32)) < 0.35 * 255
-    a[masks["walls"] & ~dark] = (40, 110, 255)
-    a[result["changed_mask"]] = (230, 30, 30)
-    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    layer = np.zeros(aligned.shape[:2] + (4,), np.uint8)
+    layer[masks["walls"] & ~dark] = (40, 110, 255, 200)
+    layer[result["changed_mask"]] = (235, 30, 30, 170)
+    return Image.fromarray(layer, "RGBA").resize(size, Image.NEAREST)
 
 
 def render(job: Job) -> dict:
@@ -160,7 +167,7 @@ def render(job: Job) -> dict:
                                      inventory=styleplan.inventory(model))
 
     n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS
-    results = []          # (path, ai_path, diff_path, score)
+    results = []          # (path, ai_path, (plain_path, flags_path), score)
 
     errors: list[str] = []
 
@@ -181,7 +188,8 @@ def render(job: Job) -> dict:
         raw = ask(tag)
         if raw is None:
             return None
-        ai_path, path, diff_path = (out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_check.jpg"))
+        ai_path, path, plain_path, flags_path = (
+            out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_plain.jpg", "_flags.png"))
         ai_path.write_bytes(raw)
         del raw
         with check_lock:
@@ -189,13 +197,14 @@ def render(job: Job) -> dict:
                 ai.load()
                 aligned, params = checks.align(ai, masks["walls"])
                 result = checks.score(aligned, drawn, masks, palette, drawn_lab)
-                _diff_image(aligned, masks, result).save(diff_path, quality=85)
-                del aligned
                 full = checks.align_full(ai, masks["walls"].shape, params)
+                _flags_overlay(aligned, masks, result, full.size).save(flags_path, optimize=True)
+                del aligned
+            styleplan.overlay(full, masks, labels=False).save(plain_path, quality=92)
             styleplan.overlay(full, masks).save(path, quality=92)
             del full
             gc.collect()
-        return path, ai_path, diff_path, result
+        return path, ai_path, (plain_path, flags_path), result
 
     try:
         for rnd in range(rounds):
@@ -218,11 +227,12 @@ def render(job: Job) -> dict:
                            f"Last error: {errors[-1] if errors else 'unknown'}")
     best = max(range(len(results)), key=lambda i: (results[i][3]["passed"], results[i][3]["total"]))
     ids = []
-    for i, (path, ai_path, diff_path, sc) in enumerate(results):
+    for i, (path, ai_path, (plain_path, flags_path), sc) in enumerate(results):
         public = {k: v for k, v in sc.items() if k != "changed_mask"}
         ids.append(db.add_render(
             pid, job.id, "image", storage.rel(pid, path),
-            ai_path=storage.rel(pid, ai_path), diff_path=storage.rel(pid, diff_path),
+            ai_path=storage.rel(pid, ai_path), plain_path=storage.rel(pid, plain_path),
+            diff_path=storage.rel(pid, flags_path),
             structural=round(sc["walls_kept"] * 100), hallucinations=round(sc["invented"] * 100),
             total=sc["total"], notes=checks.describe(sc), checks=json.dumps(public), is_best=int(i == best)))
     db.update_project(pid, picked_render=ids[best])

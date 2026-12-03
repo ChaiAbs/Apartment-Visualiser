@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import ndimage
 
 CLEAR_M = 0.75   # keep this much space in front of every doorway…
 TIGHT_M = 0.4    # …or at least this much when a room is too tight for the full amount
@@ -342,7 +343,7 @@ def furnish(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, indoor: np.
 
 
 def furnish_with_rooms(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, indoor: np.ndarray,
-                       cell_m: float) -> tuple[list[dict], list[dict]]:
+                       cell_m: float, paving: np.ndarray | None = None) -> tuple[list[dict], list[dict]]:
     """
     Returns (pieces, room rectangles). Each piece says which room it's in; each rectangle
     is {"name", "kind", "x", "z", "w", "d"} in metres.
@@ -361,6 +362,15 @@ def furnish_with_rooms(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, 
             continue
         # rooms don't cross between inside and outside (glass between them isn't a drawn wall)
         outside = blocked | (indoor if not indoor[row, col] else ~indoor)
+        if paving is not None and not indoor[row, col]:
+            # an outdoor room stays on the paving the plan draws for it
+            near = ndimage.binary_dilation(paving, iterations=3)
+            if near[row, col]:
+                outside |= ~paving
+                if not paving[row, col]:      # label sits on the edge line: start from the nearest paved cell
+                    rr, cc = np.nonzero(paving)
+                    k = int(np.argmin((rr - row) ** 2 + (cc - col) ** 2))
+                    row, col = int(rr[k]), int(cc[k])
         name = f"{r['name']}#{i}"
         box = room_box(name, row, col, r.get("width_m"), r.get("depth_m"), outside, cell_m)
         if box:

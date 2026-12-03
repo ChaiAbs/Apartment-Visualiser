@@ -14,7 +14,7 @@ X0, Y0 = 100, 100
 T = 0.2 * M  # wall thickness
 
 
-def make_plan_pdf(with_walls: bool = True) -> bytes:
+def make_plan_pdf(with_walls: bool = True, terrace: bool = False) -> bytes:
     doc = fitz.open()
     page = doc.new_page(width=1190, height=842)
     sh = page.new_shape()
@@ -34,6 +34,17 @@ def make_plan_pdf(with_walls: bool = True) -> bytes:
         for r in walls:
             sh.draw_rect(r)
             sh.finish(color=None, fill=(0, 0, 0))
+    if terrace:
+        # a 3 x 2 m tiled terrace off the right wall: a thin edge and a 0.4 m tile grid, no label
+        W = 7 * M + 3 * T
+        tx0, ty0, tx1, ty1 = X0 + W, Y0, X0 + W + 3 * M, Y0 + 2 * M
+        sh.draw_rect(fitz.Rect(tx0, ty0, tx1, ty1))
+        sh.finish(color=(0, 0, 0), width=0.5)
+        for k in range(1, 8):
+            sh.draw_line((tx0 + k * 0.4 * M, ty0), (tx0 + k * 0.4 * M, ty1))
+        for k in range(1, 5):
+            sh.draw_line((tx0, ty0 + k * 0.4 * M), (tx1, ty0 + k * 0.4 * M))
+        sh.finish(color=(0.4, 0.4, 0.4), width=0.25)
     # a "bed" made of thin lines (furniture — should be ignored)
     sh.draw_rect(fitz.Rect(X0 + 1 * M, Y0 + 1 * M, X0 + 2.5 * M, Y0 + 2.5 * M))
     sh.finish(color=(0, 0, 0), width=0.29)
@@ -70,5 +81,6 @@ def temp_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "storage")
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "storage" / "app.db")
     monkeypatch.setattr(config, "RUN_WORKER_IN_PROCESS", False)
+    monkeypatch.setattr(config, "AUTO_RENDER", False)   # tests start renders themselves, except where noted
     monkeypatch.setattr(db, "_initialised", False)
     yield tmp_path

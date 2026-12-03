@@ -23,7 +23,7 @@ export function Projects({ projects, onOpen, onNew }: Props) {
           <p><strong>No projects yet</strong></p>
           <p className="muted">
             A project is one apartment: its floor plan PDF, brand guide and reference photos.
-            Create one to get a clean plan, a furnished 3D model with a walkthrough video, and photo-real renders.
+            Create one to get a furnished 3D model and photo-real renders, checked against the plan.
           </p>
           <button className="btn" onClick={onNew}>Create your first project</button>
         </div>

@@ -1,6 +1,6 @@
 # PRiMAX · Apartment Visualiser
 
-Turn a 2D apartment floor plan into a **furnished 3D model**, a **3D walkthrough video**, and photo-real **furnished renders**.
+Turn a 2D apartment floor plan into a **furnished 3D model** and photo-real **furnished renders**, checked against the plan.
 
 Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser and furnishes it by rules, cleans the plan, then uses AI only for what AI is good at here: photo-real finishes and style. Every AI image is checked by code for hallucinations and brand fidelity before anyone sees it.
 
@@ -15,13 +15,13 @@ flowchart LR
   B["Browser<br/>React + TypeScript + Three.js"] -->|"POST /api/projects (zip)"| API["FastAPI<br/>quick requests only"]
   B -->|"GET /api/projects/:id · /api/jobs/:id"| API
   API --> DB[("SQLite<br/>users · projects · jobs · renders")]
-  API --> FS[("Project folders<br/>plans · renders · walkthroughs")]
+  API --> FS[("Project folders<br/>plans · renders")]
   W["Workers<br/>(threads or separate processes)"] -->|"claim next queued job"| DB
   W --> FS
   W --> AI["Claude · NanoBanana"]
 ```
 
-Each upload creates a project and a **prepare** job. The user then starts **render** jobs. A job is a row in the `jobs` table.
+Each upload creates a project and a **prepare** job; when it finishes, the worker queues a **render** job by itself (**Try again** queues another). A job is a row in the `jobs` table.
 
 - **Claiming:** workers take the oldest queued job with one locked update, so no job runs twice.
 - **Progress:** workers report progress back to the row, and send a "still working" signal every 20 seconds, even while waiting on a slow AI call.
@@ -32,7 +32,6 @@ Each upload creates a project and a **prepare** job. The user then starts **rend
 |---|---|---|
 | **Prepare** | Find the wall shapes (dark filled paths) and room labels in the PDF. Work out the scale from the labelled room sizes. Draw the clean plan and build the 3D model. Claude reads the brand guide and the permanent finishes from the photos, in parallel | Claude, for brand and finishes only |
 | **Render** | Code draws the furnished plan in the project's colours. NanoBanana restyles it 3 times in parallel into a photo-real top-down still. Code checks each one, paints the real walls and room names back on top, and picks the best that passed. Another round runs only if none passed | NanoBanana |
-| **3D walkthrough** | In the browser: the camera loops around the furnished 3D model and the page records it, then saves the clip to the project. Walls and rooms are exact, and it's free | None |
 
 ### Reading the floor plan
 
@@ -43,7 +42,8 @@ Architect PDFs usually draw walls as solid dark fills, furniture and tiles as th
 3. **Scale**: from each label, measure to the nearest walls left/right and up/down, compare with the written size, and take the median.
 4. **Clean plan**: redraw only the walls and room names. No furniture, tiles, dimensions or branding.
 5. **3D**: walls become boxes. The indoor floor is found by bridging openings and filling the enclosed area.
-6. **Furniture** (`app/furnish.py`): each room's rectangle is grown out from its label until walls stop it (open-plan rooms are split halfway between labels). Its edges are sorted into wall, window and doorway. Then rules by room type place the pieces: beds and sofas back onto solid walls, the kitchen runs along the longest wall, bathroom fittings line up from a corner, and nothing goes in front of a doorway or overlaps a wall or another piece. Pieces are drawn in the browser from simple shapes, in colours from the brand guide.
+6. **Terraces and balconies**: whatever they're called, wherever the plan draws outdoor floor. Everything the drawing encloses outside the indoor floor is paving, plus any area drawn as a grid of long straight lines (how architects draw tiles) joined onto it. That second part takes back the strip of terrace the indoor fill spills into, because glass doors are drawn as thin lines, not walls. Outdoor rooms keep their furniture on their paving.
+7. **Furniture** (`app/furnish.py`): each room's rectangle is grown out from its label until walls stop it (open-plan rooms are split halfway between labels). Its edges are sorted into wall, window and doorway. Then rules by room type place the pieces: beds and sofas back onto solid walls, the kitchen runs along the longest wall, bathroom fittings line up from a corner, and nothing goes in front of a doorway or overlaps a wall or another piece. Pieces are drawn in the browser from simple shapes, in colours from the brand guide.
 
 If the PDF has no vector walls (a scan), the app falls back to cropping the image and asks Claude for the room list.
 
@@ -67,7 +67,7 @@ Dropping a plan into an image model gives something that looks right but quietly
 
 **Tuning on real renders.** The first real run had every wall within 97–100% but showed NanoBanana inventing a kitchen island in all 6 renders and turning the sofa into a bed. Redrawing the sofa, listing each room's contents in the prompt and drawing terraces as stone took it to 2 of 3 passing on the next run. The floor check was then tuned on those 6 renders so the 4 with an invented island fail (4–18% of empty floor changed) and the 2 clean ones pass (0–1.3%), while ignoring shadows and wood grain.
 
-**Known limits:** the floor check catches anything added that differs from the floor in colour or brightness; something the same colour and brightness as the floor can slip through. Furniture rules don't know where windows face or which wall a door swings against, so a layout can be sensible but not what a designer would pick. Curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
+**Known limits:** the floor check catches anything added that differs from the floor in colour or brightness; something the same colour and brightness as the floor can slip through. Furniture rules don't know where windows face or which wall a door swings against, so a layout can be sensible but not what a designer would pick. Curved walls are approximated by small steps. Paving is found from long straight grid lines; a terrace drawn without a tile grid gets paving only where it lies outside the walls' outline. Several apartments on one page are treated as one.
 
 ---
 
@@ -76,9 +76,8 @@ Dropping a plan into an image model gives something that looks right but quietly
 | | |
 |---|---|
 | ![Projects](screenshots/1-projects.png) **Projects**: the first page lists your projects; open one or start a new one | ![New project](screenshots/2-new-project.png) **New project**: name it, pick the development it belongs to (to reuse its style card), and drop a zip |
-| ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: walls from the PDF, furniture placed by rules, in the brand and finish colours. Low or tall walls, furniture on/off |
-| ![Plans](screenshots/5-clean.png) **Plans**: the original PDF next to the furnished plan drawn by code, which is all NanoBanana gets | ![Renders](screenshots/6-renders.png) **Renders**: each candidate with its code checks. Switch between the final image, the raw AI output, and what was flagged |
-| ![Video](screenshots/7-video.png) **Video**: the 3D walkthrough recorded from the model, ready to download | |
+| ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: walls from the PDF, terraces paved where the plan draws paving, furniture placed by rules in the brand colours. Furniture switch |
+| ![Renders](screenshots/5-renders.png) **Renders**: start by themselves. The best that passed is shown big with its checks; click a thumbnail to switch. Labels switch, Download | ![Flagged](screenshots/6-flagged.png) **Show flagged**: red marks what the AI added to empty floor (here an island, benches and a plant), blue a lost wall. Only for looking; downloads never include it |
 
 ---
 

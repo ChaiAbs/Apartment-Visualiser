@@ -85,8 +85,8 @@ def test_full_flow(fake_ai):
     # the one with the invented wardrobe was caught by the checks
     caught = [r for r in images if not r["checks"]["passed"]]
     assert len(caught) == 1 and "invented" in caught[0]["checks"]["fails"]
-    assert c.get(best["ai_url"]).status_code == 200 and c.get(best["check_url"]).status_code == 200
-    assert c.get(p["files"]["plan_styled"]).status_code == 200
+    for key in ("url", "plain_url", "flags_url"):           # with labels, without, and the flagged layer
+        assert c.get(best[key]).status_code == 200
 
     # the user overrules the pick
     other = next(r for r in images if not r["is_best"])
@@ -157,23 +157,15 @@ def test_upload_uses_the_given_name():
     assert [p["name"] for p in c.get("/api/projects").json()] == ["Ascent Level 3"]
 
 
-def test_walkthrough_upload(fake_ai):
+def test_renders_start_by_themselves_after_preparing(fake_ai, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "AUTO_RENDER", True)
     c = client()
     pid = upload(c).json()["project_id"]
-    run_queue()
-    model = c.get(f"/api/projects/{pid}/model").json()
-    assert any(p["type"] == "bed" for p in model["furniture"])
-
-    bad = c.post(f"/api/projects/{pid}/walkthrough", files={"file": ("x.txt", b"hi", "text/plain")})
-    assert bad.status_code == 415
-    r = c.post(f"/api/projects/{pid}/walkthrough", files={"file": ("w.webm", b"webmdata", "video/webm")})
-    assert r.status_code == 201
-    url = c.get(f"/api/projects/{pid}").json()["files"]["walkthrough"]
-    assert url.endswith("walkthrough.webm")
-    assert c.get(url).content == b"webmdata"
-    # someone else can't add one
-    assert TestClient(app).post(f"/api/projects/{pid}/walkthrough",
-                                files={"file": ("w.webm", b"x", "video/webm")}).status_code == 404
+    run_queue()                                   # runs prepare, which queues render, which runs too
+    p = c.get(f"/api/projects/{pid}").json()
+    assert len(p["renders"]) == 3 and p["picked_render"]
+    assert [j["stage"] for j in db.project_jobs(pid)][::-1] == ["prepare", "render"]
 
 
 def test_old_model_gets_furniture_added(fake_ai):
@@ -183,7 +175,7 @@ def test_old_model_gets_furniture_added(fake_ai):
     pid = upload(c).json()["project_id"]
     run_queue()
     path = st.project_dir(pid) / "model.json"
-    m = json.loads(path.read_text()); m.pop("furniture"); m.pop("room_boxes"); path.write_text(json.dumps(m))
+    m = json.loads(path.read_text()); m.pop("furniture"); m.pop("room_boxes"); m.pop("paving"); path.write_text(json.dumps(m))
     assert c.get(f"/api/projects/{pid}/model").json()["furniture"]
     assert "furniture" in json.loads(path.read_text())
 
