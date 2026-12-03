@@ -59,11 +59,6 @@ export default function App() {
     if (project?.files.model) api.getModel(project.files.model).then(setModel).catch(() => {});
   }, [project?.id, project?.files.model]);
 
-  // move to the tab that matches what just finished
-  useEffect(() => {
-    if (stage === "renders_ready" || stage === "rendering") setTab("renders");
-  }, [stage]);
-
   const open = (id: string | null) => {
     window.location.hash = id ? `#/p/${id}` : "#/";
     setProjectId(id);
@@ -150,7 +145,8 @@ export default function App() {
             <nav className="tabs">
               {([
                 ["model", "3D model"],
-                ["renders", "Renders"],
+                ["renders", stage === "rendering" || stage === "preparing" ? "Renders…"
+                  : candidates.length ? `Renders (${candidates.length})` : "Renders"],
               ] as [Tab, string][]).map(([key, text]) => (
                 <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
                   {text}
