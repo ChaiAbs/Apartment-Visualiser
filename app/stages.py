@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import gc
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,6 +25,8 @@ from PIL import Image
 
 from app import checks, config, db, floorplan, storage, styleplan
 from app.ai import hosting, nanobanana, specs
+
+log = logging.getLogger(__name__)
 
 
 class Stopped(Exception):
@@ -159,8 +162,25 @@ def render(job: Job) -> dict:
     n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS
     results = []          # (path, ai_path, diff_path, score)
 
+    errors: list[str] = []
+
+    def ask(tag: str) -> bytes | None:
+        """One NanoBanana render, tried up to RENDER_TRIES times. None if every try failed."""
+        for attempt in range(1, config.RENDER_TRIES + 1):
+            try:
+                return nanobanana.render(urls, prompt, job.stop_requested)
+            except nanobanana.Stopped:
+                raise
+            except Exception as e:  # refusals, timeouts, network errors: try again, then give up on this one
+                log.warning("render %s try %d failed: %s", tag, attempt, e)
+                if attempt == config.RENDER_TRIES:
+                    errors.append(str(e))
+        return None
+
     def one(tag: str):
-        raw = nanobanana.render(urls, prompt, job.stop_requested)
+        raw = ask(tag)
+        if raw is None:
+            return None
         ai_path, path, diff_path = (out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_check.jpg"))
         ai_path.write_bytes(raw)
         del raw
@@ -182,16 +202,20 @@ def render(job: Job) -> dict:
             label = "" if rnd == 0 else " (another round: none passed yet)"
             job.progress(10 + 40 * rnd // rounds, f"NanoBanana is restyling {n} versions in parallel{label}")
             with ThreadPoolExecutor(max_workers=n) as pool:
-                batch = list(pool.map(one, [f"{rnd + 1}_{i}" for i in range(1, n + 1)]))
+                batch = [r for r in pool.map(one, [f"{rnd + 1}_{i}" for i in range(1, n + 1)]) if r]
             results += batch
             passed = [r for r in batch if r[3]["passed"]]
+            failed = f", {n - len(batch)} refused by NanoBanana" if len(batch) < n else ""
             job.progress(10 + 40 * (rnd + 1) // rounds + 30 // rounds,
-                         f"Checked round {rnd + 1}: {len(passed)} of {n} passed")
+                         f"Checked round {rnd + 1}: {len(passed)} of {len(batch)} passed{failed}")
             if passed:
                 break
     except nanobanana.Stopped:
         raise Stopped()
 
+    if not results:
+        raise RuntimeError(f"NanoBanana didn't return any image ({config.RENDER_TRIES} tries each). "
+                           f"Last error: {errors[-1] if errors else 'unknown'}")
     best = max(range(len(results)), key=lambda i: (results[i][3]["passed"], results[i][3]["total"]))
     ids = []
     for i, (path, ai_path, diff_path, sc) in enumerate(results):

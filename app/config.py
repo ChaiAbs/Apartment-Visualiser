@@ -17,7 +17,11 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
 # Public address of this app (e.g. https://apartment-visualiser.onrender.com).
 # When set, NanoBanana fetches our files through short-lived signed links.
 # When empty (local dev), files are handed to fal.ai's storage instead.
-PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+if PUBLIC_BASE_URL and "://" not in PUBLIC_BASE_URL:
+    # "primax-validator.onrender.com" → "https://primax-validator.onrender.com"; without the scheme the
+    # signed links aren't valid URLs and NanoBanana can't open the image
+    PUBLIC_BASE_URL = "https://" + PUBLIC_BASE_URL
 SIGNING_SECRET = os.environ.get("SIGNING_SECRET", "dev-only-change-me")
 SIGNED_URL_TTL_S = int(os.environ.get("SIGNED_URL_TTL_S", "900"))
 
@@ -30,4 +34,5 @@ JOB_MAX_ATTEMPTS = int(os.environ.get("JOB_MAX_ATTEMPTS", "2"))
 
 RENDER_CANDIDATES = int(os.environ.get("RENDER_CANDIDATES", "3"))   # renders per round
 RENDER_MAX_ROUNDS = int(os.environ.get("RENDER_MAX_ROUNDS", "2"))   # another round only if none passed
+RENDER_TRIES = int(os.environ.get("RENDER_TRIES", "2"))             # tries per render before giving up on it
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))

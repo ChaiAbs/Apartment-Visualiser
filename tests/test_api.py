@@ -230,3 +230,54 @@ def test_lot_in_same_development_reuses_the_style_card(fake_ai, monkeypatch):
     other = TestClient(app).post("/api/projects", files={"file": ("x.zip", z, "application/zip")},
                                  data={"style_from": first})
     assert other.status_code == 400
+
+
+def _render_with(c, fake_ai, refuse):
+    """Run one render job where NanoBanana refuses the calls `refuse(n)` says (n = 1, 2, …)."""
+    real = fake_ai.__class__.__call__
+
+    def flaky(self, urls, prompt, stop):
+        with self.lock:
+            k = len(self.calls) + 1
+        if refuse(k):
+            with self.lock:
+                self.calls.append((list(urls), prompt))
+            raise RuntimeError("NanoBanana failed: Google declined to generate an image for this request.")
+        return real(self, urls, prompt, stop)
+
+    fake_ai.__class__ = type("Flaky", (fake_ai.__class__,), {"__call__": flaky})
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    job = c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"}).json()
+    run_queue()
+    return c.get(f"/api/jobs/{job['id']}").json(), c.get(f"/api/projects/{pid}").json()
+
+
+def test_a_refused_render_is_retried(fake_ai):
+    job, p = _render_with(client(), fake_ai, lambda k: k == 1)   # the very first call is refused
+    assert job["status"] == "done" and len(p["renders"]) == 3
+
+
+def test_one_render_refused_twice_still_keeps_the_others(fake_ai, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "RENDER_CANDIDATES", 3)
+    monkeypatch.setattr(config, "RENDER_MAX_ROUNDS", 1)
+    job, p = _render_with(client(), fake_ai, lambda k: k <= 2)   # one render's both tries refused
+    assert job["status"] == "done"
+    assert 2 <= len(p["renders"]) <= 3
+    assert "refused by NanoBanana" in " ".join(job["log"]) or len(p["renders"]) == 3
+
+
+def test_every_render_refused_fails_with_a_clear_message(fake_ai):
+    job, p = _render_with(client(), fake_ai, lambda k: True)
+    assert job["status"] == "failed" and "didn't return any image" in job["error"]
+    assert "Google declined" in job["error"] and p["renders"] == []
+
+
+def test_site_address_without_https_is_fixed(monkeypatch):
+    import importlib
+    from app import config
+    monkeypatch.setenv("PUBLIC_BASE_URL", "primax-validator.onrender.com/")
+    assert importlib.reload(config).PUBLIC_BASE_URL == "https://primax-validator.onrender.com"
+    monkeypatch.setenv("PUBLIC_BASE_URL", "")
+    importlib.reload(config)
