@@ -133,7 +133,13 @@ export default function App() {
 
       {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
       {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} projects={(projects ?? []).filter((p) => p.status === "ready")} />}
-      {projectId && error && <p className="error pad">{error}</p>}
+      {projectId && error && (
+        <p className="error pad">
+          {error === "Project not found"
+            ? "This project is gone. On the free server, projects are wiped whenever it restarts or wakes from sleep. Upload the zip again from All projects."
+            : error}
+        </p>
+      )}
 
       {project && (
         <>

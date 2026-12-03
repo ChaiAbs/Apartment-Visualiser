@@ -327,7 +327,11 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
     # indoor floor: bridge openings (doors, glazing) up to FLOOR_GAP_M wide, then fill the enclosed area.
     # Big gaps are needed because glazed walls are thin lines, not solid fills.
     g = int(FLOOR_GAP_M / CELL_M)
-    closed = ndimage.binary_closing(np.pad(walls, g), structure=np.ones((g, g)))
+    # a square closing, done as max-then-min filters: same cells as binary_closing with a g×g square,
+    # but a few MB instead of ~500 MB (which crashed Render's 512 MB free plan)
+    padded = np.pad(walls, g).astype(np.uint8)
+    closed = ndimage.minimum_filter(ndimage.maximum_filter(padded, size=g, mode="constant", origin=-1),
+                                    size=g, mode="constant").astype(bool)
     indoor = ndimage.binary_fill_holes(closed)[g:-g, g:-g] & ~walls
 
     def to_m(b):
