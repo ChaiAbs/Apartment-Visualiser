@@ -32,7 +32,7 @@ Slow work runs as background jobs in a queue, so the page stays responsive and s
 |---|---|
 | ![Projects](screenshots/1-projects.png) **Projects** | ![New project](screenshots/2-new-project.png) **New project** |
 | ![Preparing](screenshots/3-preparing.png) **Reading the plan** | ![3D model](screenshots/4-model.png) **3D model** |
-| ![Renders](screenshots/5-renders.png) **Renders**: the best one, with its checks | ![Flagged](screenshots/6-flagged.png) **Show flagged**: red marks anything the AI added |
+| ![Renders](screenshots/5-renders-live.png) **Renders**: the best one, with its checks | ![Flagged](screenshots/6-flagged.png) **Show flagged**: red marks anything the AI added |
 
 ## Run it locally
 
