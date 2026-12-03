@@ -28,10 +28,10 @@ LIMITS = {"walls_kept": 0.85, "invented": 0.02, "floor_de": 18.0, "brand_kept": 
 
 def lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB (0–255) → CIE Lab, for colour differences that match what people see."""
-    c = rgb.astype(np.float64) / 255
+    c = rgb.astype(np.float32) / 255          # float32: half the memory, plenty precise for ΔE
     c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
-    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
-    xyz = c @ m.T / np.array([0.95047, 1.0, 1.08883])
+    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]], np.float32)
+    xyz = c @ m.T / np.array([0.95047, 1.0, 1.08883], np.float32)
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
 
@@ -41,7 +41,7 @@ def hex_lab(h: str) -> np.ndarray:
 
 
 def _dark(img: np.ndarray) -> np.ndarray:
-    return (img.astype(float) @ [0.2126, 0.7152, 0.0722]) / 255 < 0.35
+    return (img @ np.array([0.2126, 0.7152, 0.0722], np.float32)) < 0.35 * 255
 
 
 # ── lining up ────────────────────────────────────────────────────────────────
@@ -98,7 +98,8 @@ def _brand_share(img_lab: np.ndarray, where: np.ndarray, brand: list[np.ndarray]
     return float(near.mean())
 
 
-def score(aligned: np.ndarray, drawn: np.ndarray, masks: dict, palette: dict) -> dict:
+def score(aligned: np.ndarray, drawn: np.ndarray, masks: dict, palette: dict,
+          drawn_lab: np.ndarray | None = None) -> dict:
     walls, floor, furniture = masks["walls"], masks["floor"], masks["furniture"]
     out_lab = lab(aligned)
 
@@ -121,7 +122,7 @@ def score(aligned: np.ndarray, drawn: np.ndarray, masks: dict, palette: dict) ->
 
     # only distinctive brand colours: near-neutrals (cream, white, grey) match almost anything
     brand = [c for c in (hex_lab(h) for h in palette.get("brand", [])) if np.hypot(c[1], c[2]) > 15]
-    asked = _brand_share(lab(drawn), furniture, brand)
+    asked = _brand_share(drawn_lab if drawn_lab is not None else lab(drawn), furniture, brand)
     got = _brand_share(out_lab, furniture, brand)
     brand_kept = 1.0 if asked == 0 else min(1.0, got / asked)
 

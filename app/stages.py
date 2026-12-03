@@ -12,6 +12,8 @@ Video isn't a job: the browser records a walkthrough of the furnished 3D model.
 from __future__ import annotations
 
 import json
+import gc
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from dataclasses import dataclass
@@ -122,8 +124,8 @@ def _style_reference(project: dict) -> tuple[str, Path] | None:
 
 def _diff_image(aligned: np.ndarray, masks: dict, result: dict) -> Image.Image:
     """The AI image with what the checks flagged: red = added to empty floor, blue = wall lost."""
-    a = aligned.astype(float) * 0.55 + 110
-    dark = (aligned.astype(float) @ [0.2126, 0.7152, 0.0722]) / 255 < 0.35
+    a = aligned.astype(np.float32) * 0.55 + 110
+    dark = (aligned @ np.array([0.2126, 0.7152, 0.0722], np.float32)) < 0.35 * 255
     a[masks["walls"] & ~dark] = (40, 110, 255)
     a[result["changed_mask"]] = (230, 30, 30)
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
@@ -143,6 +145,8 @@ def render(job: Job) -> dict:
     _refresh_model(pid)
     drawn_img, masks, palette = draw_styled_plan(pid, s)
     drawn = np.asarray(drawn_img)
+    drawn_lab = checks.lab(drawn)
+    check_lock = threading.Lock()   # renders arrive in parallel, but are checked one at a time (512 MB servers)
 
     urls = [hosting.url_for(pid, d / "plan_styled.png")]
     ref = _style_reference(project)
@@ -159,12 +163,18 @@ def render(job: Job) -> dict:
         raw = nanobanana.render(urls, prompt, job.stop_requested)
         ai_path, path, diff_path = (out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_check.jpg"))
         ai_path.write_bytes(raw)
-        ai = Image.open(ai_path)
-        aligned, params = checks.align(ai, masks["walls"])
-        result = checks.score(aligned, drawn, masks, palette)
-        full = checks.align_full(ai, masks["walls"].shape, params)
-        styleplan.overlay(full, masks).save(path, quality=92)
-        _diff_image(aligned, masks, result).save(diff_path, quality=85)
+        del raw
+        with check_lock:
+            with Image.open(ai_path) as ai:
+                ai.load()
+                aligned, params = checks.align(ai, masks["walls"])
+                result = checks.score(aligned, drawn, masks, palette, drawn_lab)
+                _diff_image(aligned, masks, result).save(diff_path, quality=85)
+                del aligned
+                full = checks.align_full(ai, masks["walls"].shape, params)
+            styleplan.overlay(full, masks).save(path, quality=92)
+            del full
+            gc.collect()
         return path, ai_path, diff_path, result
 
     try:
