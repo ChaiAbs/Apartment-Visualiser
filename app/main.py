@@ -73,14 +73,16 @@ def list_projects(uid: str = Depends(current_user)):
 
 
 @app.post("/api/projects", status_code=201)
-async def create_project(file: UploadFile = File(...), name: str = Form(""),
+async def create_project(file: UploadFile = File(...), name: str = Form(""), style_from: str = Form(""),
                          uid: str = Depends(current_user)):
     data = await file.read()
     if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"Zip is larger than {config.MAX_UPLOAD_MB} MB")
     name = name.strip()[:80] or (
         Path(file.filename or "project").stem.replace("_", " ").replace("-", " ").strip() or "Project")
-    pid = db.create_project(uid, name)
+    if style_from and not db.get_project(style_from, uid):
+        raise HTTPException(400, "The project to take the style from wasn't found")
+    pid = db.create_project(uid, name, style_from or None)
     try:
         found = ingest.unpack(pid, data)
     except ingest.UploadError as e:
@@ -88,6 +90,11 @@ async def create_project(file: UploadFile = File(...), name: str = Form(""),
         raise HTTPException(400, str(e))
     job_id = db.create_job(pid, uid, "prepare")
     return {"project_id": pid, "job_id": job_id, "found": found}
+
+
+def _style_from(p: dict, uid: str) -> dict | None:
+    sib = db.get_project(p["style_from"], uid) if p.get("style_from") else None
+    return {"id": sib["id"], "name": sib["name"]} if sib else None
 
 
 @app.get("/api/projects/{pid}")
@@ -102,9 +109,11 @@ def get_project(pid: str, uid: str = Depends(current_user)):
         "id": pid, "name": p["name"], "status": p["status"], "version": p["version"],
         "plan_source": p["plan_source"], "specs": p["specs"] or {},
         "picked_render": p["picked_render"],
+        "style_from": _style_from(p, uid),
         "files": {
             "plan": file_url(pid, "plan.png") if (d / "plan.png").exists() else None,
             "plan_clean": file_url(pid, "plan_clean.png") if (d / "plan_clean.png").exists() else None,
+            "plan_styled": file_url(pid, "plan_styled.png") if (d / "plan_styled.png").exists() else None,
             "model": f"/api/projects/{pid}/model" if (d / "model.json").exists() else None,
             "photos": [file_url(pid, storage.rel(pid, ph)) for ph in photos],
             "walkthrough": next((file_url(pid, w.name) for w in sorted(d.glob("walkthrough.*"))), None),
@@ -112,7 +121,8 @@ def get_project(pid: str, uid: str = Depends(current_user)):
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "kind": r["kind"], "url": file_url(pid, r["path"]),
             "structural": r["structural"], "hallucinations": r["hallucinations"], "total": r["total"],
-            "notes": r["notes"], "is_best": bool(r["is_best"]),
+            "notes": r["notes"], "is_best": bool(r["is_best"]), "checks": r.get("checks"),
+            "ai_url": file_url(pid, r.get("ai_path")), "check_url": file_url(pid, r.get("diff_path")),
         } for r in renders if r["kind"] == "image"],
         "active_job": _job_out(active) if active else None,
         "last_job": _job_out(jobs[0]) if jobs else None,
@@ -127,7 +137,7 @@ def get_model(pid: str, uid: str = Depends(current_user)):
     if not path.exists():
         raise HTTPException(404, "No 3D model for this plan")
     model = json.loads(path.read_text())
-    if "furniture" not in model and (d / "input" / "plan.pdf").exists():
+    if "room_boxes" not in model and (d / "input" / "plan.pdf").exists():
         # projects made before furniture existed: rebuild once from the plan
         plan = floorplan.read_plan((d / "input" / "plan.pdf").read_bytes())
         if plan:

@@ -13,10 +13,10 @@ describe("paletteFrom", () => {
         { name: "Deep Plum", hex: "#5b2a4e", usage: "" },
         { name: "Warm Cream", hex: "#f3ead8", usage: "" },
       ] },
-      finishes: { joinery: { description: "oak veneer", hex: "#b08a5e" }, floor: "tiles" },
+      finishes: { kitchen_cabinets: { description: "oak veneer", hex: "#b08a5e" }, floor: "tiles" },
     });
     expect(p.accent).toBe("#5b2a4e");
     expect(p.fabric).toBe("#f3ead8");
-    expect(p.wood).toBe("#b08a5e");
+    expect(p.kitchen).toBe("#b08a5e");
   });
 });

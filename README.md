@@ -2,7 +2,7 @@
 
 Turn a 2D apartment floor plan into a **furnished 3D model**, a **3D walkthrough video**, and photo-real **furnished renders**.
 
-Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser and furnishes it by rules, cleans the plan, then uses AI only for what AI is good at here: photo-real finishes and style.
+Upload a zip with the floor plan PDF, the project's brand guide and a few reference photos. The app reads the walls and room labels straight from the PDF, builds an exact 3D model in the browser and furnishes it by rules, cleans the plan, then uses AI only for what AI is good at here: photo-real finishes and style. Every AI image is checked by code for hallucinations and brand fidelity before anyone sees it.
 
 ![3D model](screenshots/4-model.png)
 
@@ -31,7 +31,7 @@ Each upload creates a project and a **prepare** job. The user then starts **rend
 | Stage | What happens | AI? |
 |---|---|---|
 | **Prepare** | Find the wall shapes (dark filled paths) and room labels in the PDF. Work out the scale from the labelled room sizes. Draw the clean plan and build the 3D model. Claude reads the brand guide and the permanent finishes from the photos, in parallel | Claude, for brand and finishes only |
-| **Render** | The clean plan goes to NanoBanana 3 times in parallel for a photo-real, furnished top-down image in the brand's style (a marketing still). Claude Vision scores each against the room list (layout /10, nothing invented /10). The best is picked in code | NanoBanana, Claude Vision |
+| **Render** | Code draws the furnished plan in the project's colours. NanoBanana restyles it 3 times in parallel into a photo-real top-down still. Code checks each one, paints the real walls and room names back on top, and picks the best that passed. Another round runs only if none passed | NanoBanana |
 | **3D walkthrough** | In the browser: the camera loops around the furnished 3D model and the page records it, then saves the clip to the project. Walls and rooms are exact, and it's free | None |
 
 ### Reading the floor plan
@@ -47,7 +47,27 @@ Architect PDFs usually draw walls as solid dark fills, furniture and tiles as th
 
 If the PDF has no vector walls (a scan), the app falls back to cropping the image and asks Claude for the room list.
 
-**Known limits:** furniture rules don't know where windows face or which wall a door swings against, so a layout can be sensible but not what a designer would pick. Curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
+### Hallucination and brand fidelity
+
+Dropping a plan into an image model gives something that looks right but quietly moves walls, ignores the finishes, misses the brand and invents things, differently every run. The fix here is to give the model as little to decide as possible, and to check what it returns with code rather than with another AI.
+
+1. **Give it less to invent.** NanoBanana never sees the bare plan. It gets a flat top-down drawing made by code (`app/styleplan.py`): exact walls, the furniture already placed, the floor in the specified finish and soft furnishings in the brand colours. The prompt also lists exactly what is in each room ("Kitchen: one straight bench along the wall, no island"). Its only job is to make that drawing look real.
+2. **Check it with code** (`app/checks.py`). Because we drew the input, we know where every wall, piece and empty bit of floor is. After lining the AI image up with the drawing:
+
+   | Check | What it measures | Passes when |
+   |---|---|---|
+   | Walls kept | share of real wall pixels still dark walls | ≥ 85% |
+   | Added to empty floor | floor that should be empty but now has something on it (islands, wardrobes, extra walls) | ≤ 2% |
+   | Floor vs finish | colour difference (ΔE) between the floor and the finishes schedule | ≤ 18 |
+   | Brand colours kept | share of the distinctive brand colour we drew that survived | ≥ 50% |
+
+   Each render gets a pass/fail and a score out of 100, plus an image showing what was flagged. The best that passed is chosen; if none passed, another round runs.
+3. **Put the truth back on top.** The final image has the exact PDF walls and the room names painted over the AI output, so walls and labels can never be wrong in what a buyer sees.
+4. **Consistent across a development.** Lots can be created as "same development as" another project. They reuse its style card (brand colours and finishes, read by Claude once), and its chosen render is sent to NanoBanana as the style to match, so lots in one development look like each other and different from other developments.
+
+**Tuning on real renders.** The first real run had every wall within 97–100% but showed NanoBanana inventing a kitchen island in all 6 renders and turning the sofa into a bed. Redrawing the sofa, listing each room's contents in the prompt and drawing terraces as stone took it to 2 of 3 passing on the next run. The floor check was then tuned on those 6 renders so the 4 with an invented island fail (4–18% of empty floor changed) and the 2 clean ones pass (0–1.3%), while ignoring shadows and wood grain.
+
+**Known limits:** the floor check catches anything added that differs from the floor in colour or brightness; something the same colour and brightness as the floor can slip through. Furniture rules don't know where windows face or which wall a door swings against, so a layout can be sensible but not what a designer would pick. Curved walls are approximated by small steps. Glazed walls drawn as thin lines aren't walls, so the floor fill bridges gaps up to 4.5 m and can miss or cover parts of a terrace. Several apartments on one page are treated as one.
 
 ---
 
@@ -55,9 +75,9 @@ If the PDF has no vector walls (a scan), the app falls back to cropping the imag
 
 | | |
 |---|---|
-| ![Projects](screenshots/1-projects.png) **Projects**: the first page lists your projects; open one or start a new one | ![New project](screenshots/2-new-project.png) **New project**: name it and drop a zip with the plan, brand guide and photos |
+| ![Projects](screenshots/1-projects.png) **Projects**: the first page lists your projects; open one or start a new one | ![New project](screenshots/2-new-project.png) **New project**: name it, pick the development it belongs to (to reuse its style card), and drop a zip |
 | ![Preparing](screenshots/3-preparing.png) **Preparing**: walls and rooms are read from the PDF, then Claude reads the brand and finishes | ![3D model](screenshots/4-model.png) **3D model**: walls from the PDF, furniture placed by rules, in the brand and finish colours. Low or tall walls, furniture on/off |
-| ![Clean plan](screenshots/5-clean.png) **Clean plan**: what the image model receives, next to the original | ![Renders](screenshots/6-renders.png) **Renders**: three candidates with the judge's scores and notes. Choose any one to overrule the judge |
+| ![Plans](screenshots/5-clean.png) **Plans**: the original PDF next to the furnished plan drawn by code, which is all NanoBanana gets | ![Renders](screenshots/6-renders.png) **Renders**: each candidate with its code checks. Switch between the final image, the raw AI output, and what was flagged |
 | ![Video](screenshots/7-video.png) **Video**: the 3D walkthrough recorded from the model, ready to download | |
 
 ---
@@ -93,9 +113,11 @@ app/
   stages.py       what each job does: prepare, render
   floorplan.py    walls, rooms, scale, clean plan and 3D model from the PDF
   furnish.py      room shapes, doorways and rule-based furniture placement
+  styleplan.py    the furnished plan NanoBanana restyles; puts the real walls and names back on top
+  checks.py       hallucination and brand checks on every AI image
   ingest.py       unpacks the zip; finds the floor plan by its content, not its name
   storage.py      per-project folders and signed links
-  ai/             Claude (structured outputs), NanoBanana, file hosting
+  ai/             Claude (structured outputs, reads brand + finishes), NanoBanana, file hosting
 frontend/src/
   App.tsx         layout; everything on screen is worked out from the project's stage
   stage.ts        where the user is in the flow, from the project alone (tested)

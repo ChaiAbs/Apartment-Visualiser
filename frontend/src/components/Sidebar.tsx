@@ -29,6 +29,7 @@ export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: s
       {brand?.primary_colours?.length ? (
         <section>
           <h3>{brand.project || "Brand"}</h3>
+          {project.style_from && <p className="style-card">Style card from {project.style_from.name} (same development)</p>}
           <div className="swatches">
             {brand.primary_colours.map((c) => (
               <div key={c.hex + c.name} className="swatch" title={c.usage}>

@@ -338,7 +338,15 @@ def furnish_room(lay: Layout, box: RoomBox, kind: str, first_bedroom: bool) -> N
 
 def furnish(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, indoor: np.ndarray,
             cell_m: float) -> list[dict]:
+    return furnish_with_rooms(rooms, solid, glass, indoor, cell_m)[0]
+
+
+def furnish_with_rooms(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, indoor: np.ndarray,
+                       cell_m: float) -> tuple[list[dict], list[dict]]:
     """
+    Returns (pieces, room rectangles). Each piece says which room it's in; each rectangle
+    is {"name", "kind", "x", "z", "w", "d"} in metres.
+
     rooms: [{"name", "row", "col", "width_m", "depth_m"}] with the label position in grid cells.
     solid: wall cells. glass: thin window/outline cells. indoor: the indoor floor. All on one grid.
     """
@@ -373,5 +381,11 @@ def furnish(rooms: list[dict], solid: np.ndarray, glass: np.ndarray, indoor: np.
     main_bed = min(beds, key=lambda b: (not re.search(r"01|\b1\b|master", b.name.lower()),
                                         -(b.r1 - b.r0) * (b.c1 - b.c0)), default=None)
     for box, kind in boxes:
+        before = len(lay.pieces)
         furnish_room(lay, box, kind, box is main_bed)
-    return lay.pieces
+        for p in lay.pieces[before:]:
+            p["room"] = box.name.split("#")[0]
+    rects = [{"name": b.name.split("#")[0], "kind": k,
+              "x": round(b.c0 * cell_m, 3), "z": round(b.r0 * cell_m, 3),
+              "w": round((b.c1 - b.c0) * cell_m, 3), "d": round((b.r1 - b.r0) * cell_m, 3)} for b, k in boxes]
+    return lay.pieces, rects

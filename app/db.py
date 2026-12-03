@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS projects (
     status        TEXT NOT NULL DEFAULT 'preparing',   -- preparing | ready | failed
     plan_source   TEXT,                                -- vector | raster
     specs         TEXT,                                -- JSON: geometry, finishes, brand
+    style_from    TEXT,                                -- another project in the same development whose style card this one uses
     picked_render INTEGER,
     version       INTEGER NOT NULL DEFAULT 1,          -- optimistic locking
     created_at    REAL NOT NULL
@@ -68,6 +69,9 @@ CREATE TABLE IF NOT EXISTS renders (
     hallucinations  INTEGER,
     total           INTEGER,
     notes           TEXT,
+    checks          TEXT,                              -- JSON: code checks (walls kept, invented, floor ΔE, brand kept)
+    ai_path         TEXT,                              -- the model's raw output, before the real walls go back on
+    diff_path       TEXT,                              -- what the checks flagged, drawn on the image
     is_best         INTEGER NOT NULL DEFAULT 0,
     created_at      REAL NOT NULL
 );
@@ -112,6 +116,10 @@ def init() -> None:
         config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = connect()
         conn.executescript(SCHEMA)
+        for table, col in (("projects", "style_from"), ("renders", "checks"), ("renders", "ai_path"), ("renders", "diff_path")):
+            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:   # databases made before these columns existed
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
         conn.close()
         _initialised = True
 
@@ -120,7 +128,7 @@ def row(r: sqlite3.Row | None) -> dict | None:
     if r is None:
         return None
     d = dict(r)
-    for key in ("specs", "result"):
+    for key in ("specs", "result", "checks"):
         if d.get(key):
             d[key] = json.loads(d[key])
     return d
@@ -139,11 +147,11 @@ def ensure_user(user_id: str | None) -> str:
 
 # ── projects ─────────────────────────────────────────────────────────────────
 
-def create_project(user_id: str, name: str) -> str:
+def create_project(user_id: str, name: str, style_from: str | None = None) -> str:
     pid = uuid.uuid4().hex[:12]
     with tx() as c:
-        c.execute("INSERT INTO projects(id, user_id, name, created_at) VALUES(?,?,?,?)",
-                  (pid, user_id, name, time.time()))
+        c.execute("INSERT INTO projects(id, user_id, name, style_from, created_at) VALUES(?,?,?,?,?)",
+                  (pid, user_id, name, style_from, time.time()))
     return pid
 
 
@@ -172,7 +180,7 @@ def update_project(pid: str, **fields) -> None:
 
 def pick_render(pid: str, render_id: int, expected_version: int) -> bool:
     """
-    Choose the render to use (the judge's pick, unless the user overrules it).
+    Choose the render to use (the best-scoring one, unless the user overrules it).
     Only succeeds if nobody changed the project since the caller loaded it
     (same version number). Returns False on a conflict → the API answers 409.
     """

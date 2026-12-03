@@ -1,13 +1,16 @@
 import { useRef, useState } from "react";
+import type { ProjectSummary } from "../types";
 
 interface Props {
-  onFile: (file: File, name: string) => Promise<void>;
+  onFile: (file: File, name: string, styleFrom: string) => Promise<void>;
   onCancel: () => void;
+  projects: ProjectSummary[];
 }
 
-export function Upload({ onFile, onCancel }: Props) {
+export function Upload({ onFile, onCancel, projects }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
+  const [styleFrom, setStyleFrom] = useState("");
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +20,7 @@ export function Upload({ onFile, onCancel }: Props) {
     setSending(true);
     setError(null);
     try {
-      await onFile(file, name);
+      await onFile(file, name, styleFrom);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -42,6 +45,23 @@ export function Upload({ onFile, onCancel }: Props) {
           maxLength={80}
         />
       </label>
+      {projects.length > 0 && (
+        <label className="field">
+          <span>Same development as</span>
+          <select value={styleFrom} onChange={(e) => setStyleFrom(e.target.value)}>
+            <option value="">A new development (read its brand guide and photos)</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          {styleFrom && (
+            <span className="style-card">
+              This lot reuses that project's style card (brand colours and finishes), and its chosen
+              render is shown to NanoBanana as the style to match, so lots in one development look alike.
+            </span>
+          )}
+        </label>
+      )}
       <div
         className={`drop ${over ? "over" : ""}`}
         onClick={() => input.current?.click()}

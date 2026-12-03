@@ -3,7 +3,8 @@ The work each job does. Every stage gets a `Job` it uses to report progress and
 to check whether the user pressed Stop.
 
   prepare  read the plan with code, draw the clean plan and 3D model, read brand + finishes with Claude
-  render   N NanoBanana renders in parallel, Claude Vision scores them, best one is picked
+  render   NanoBanana restyles a furnished plan drawn by code; code checks each result,
+           puts the real walls and room names back on top, and picks the best that passed
 
 Video isn't a job: the browser records a walkthrough of the furnished 3D model.
 """
@@ -12,12 +13,15 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from dataclasses import dataclass
 
 import fitz
+import numpy as np
+from PIL import Image
 
-from app import config, db, floorplan, storage
-from app.ai import hosting, judge, nanobanana, specs
+from app import checks, config, db, floorplan, storage, styleplan
+from app.ai import hosting, nanobanana, specs
 
 
 class Stopped(Exception):
@@ -63,61 +67,135 @@ def prepare(job: Job) -> dict:
         job.progress(15, "No vector walls (scanned plan?) — asking Claude for the room list")
         geometry = specs.geometry_from_image(d / "plan_clean.png")
 
-    job.progress(30, "Claude is reading the brand guide and reference photos")
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        brand_f = pool.submit(specs.brand_spec, brand_pdf) if brand_pdf.exists() else None
-        fin_f = pool.submit(specs.finishes_spec, photos) if photos else None
-        brand = brand_f.result() if brand_f else {}
-        finishes = fin_f.result() if fin_f else {}
+    project = db.get_project(pid)
+    sibling = db.get_project(project["style_from"]) if project.get("style_from") else None
+    if sibling and sibling.get("specs"):
+        # same development: reuse its style card so every lot looks like the same project
+        job.progress(30, f"Using the style card from “{sibling['name']}” (same development)")
+        brand, finishes = sibling["specs"].get("brand", {}), sibling["specs"].get("finishes", {})
+    else:
+        job.progress(30, "Claude is reading the brand guide and reference photos")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            brand_f = pool.submit(specs.brand_spec, brand_pdf) if brand_pdf.exists() else None
+            fin_f = pool.submit(specs.finishes_spec, photos) if photos else None
+            brand = brand_f.result() if brand_f else {}
+            finishes = fin_f.result() if fin_f else {}
 
-    db.update_project(pid, status="ready", plan_source=source,
-                      specs={"geometry": geometry, "brand": brand, "finishes": finishes})
+    all_specs = {"geometry": geometry, "brand": brand, "finishes": finishes}
+    if (d / "model.json").exists():
+        job.progress(90, "Drawing the furnished plan in the project's colours")
+        draw_styled_plan(pid, all_specs)
+    db.update_project(pid, status="ready", plan_source=source, specs=all_specs)
     return {"plan_source": source, "rooms": len(geometry.get("rooms", []))}
 
 
 # ── render ───────────────────────────────────────────────────────────────────
+
+def draw_styled_plan(pid: str, all_specs: dict):
+    """The furnished plan, drawn by code in the project's colours: NanoBanana's input."""
+    d = storage.project_dir(pid)
+    model = json.loads((d / "model.json").read_text())
+    palette = styleplan.palette_from(all_specs)
+    img, masks = styleplan.draw(model, palette)
+    img.save(d / "plan_styled.png")
+    return img, masks, palette
+
+
+def _refresh_model(pid: str) -> None:
+    """Models saved before room rectangles existed are rebuilt once from the plan."""
+    d = storage.project_dir(pid)
+    model = json.loads((d / "model.json").read_text())
+    if "room_boxes" not in model and (d / "input" / "plan.pdf").exists():
+        plan = floorplan.read_plan((d / "input" / "plan.pdf").read_bytes())
+        if plan:
+            (d / "model.json").write_text(json.dumps(floorplan.model_3d(plan)))
+
+
+def _style_reference(project: dict) -> tuple[str, Path] | None:
+    """The chosen render of the project this one takes its style from, if any."""
+    sib = db.get_project(project["style_from"]) if project.get("style_from") else None
+    if not sib or not sib.get("picked_render"):
+        return None
+    r = db.get_render(sib["picked_render"])
+    return (sib["id"], storage.path_in_project(sib["id"], r["path"])) if r else None
+
+
+def _diff_image(aligned: np.ndarray, masks: dict, result: dict) -> Image.Image:
+    """The AI image with what the checks flagged: red = added to empty floor, blue = wall lost."""
+    a = aligned.astype(float) * 0.55 + 110
+    dark = (aligned.astype(float) @ [0.2126, 0.7152, 0.0722]) / 255 < 0.35
+    a[masks["walls"] & ~dark] = (40, 110, 255)
+    a[result["changed_mask"]] = (230, 30, 30)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
 
 def render(job: Job) -> dict:
     pid = job.project_id
     project = db.get_project(pid)
     s = project["specs"]
     d = storage.project_dir(pid)
+    if not (d / "model.json").exists():
+        raise RuntimeError("Renders need a floor plan PDF with vector walls (this one looks scanned)")
     out = d / "renders"
     out.mkdir(exist_ok=True)
 
-    job.progress(5, "Sharing the clean plan with NanoBanana")
-    plan_url = hosting.url_for(pid, d / "plan_clean.png")
-    prompt = nanobanana.build_prompt(s["geometry"], s.get("finishes", {}), s.get("brand", {}))
+    job.progress(3, "Drawing the furnished plan in the project's colours")
+    _refresh_model(pid)
+    drawn_img, masks, palette = draw_styled_plan(pid, s)
+    drawn = np.asarray(drawn_img)
 
-    n = config.RENDER_CANDIDATES
-    done = []
+    urls = [hosting.url_for(pid, d / "plan_styled.png")]
+    ref = _style_reference(project)
+    if ref:
+        urls.append(hosting.url_for(*ref))
+    model = json.loads((d / "model.json").read_text())
+    prompt = nanobanana.build_prompt(s.get("finishes", {}), s.get("brand", {}), has_reference=bool(ref),
+                                     inventory=styleplan.inventory(model))
 
-    def one(i: int):
-        img = nanobanana.render(plan_url, prompt, job.stop_requested)
-        path = out / f"job{job.id}_{i}.jpg"
-        path.write_bytes(img)
-        done.append(i)
-        job.progress(10 + int(60 * len(done) / n), f"Render {i} of {n} finished")
-        return path
+    n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS
+    results = []          # (path, ai_path, diff_path, score)
 
-    job.progress(10, f"Running {n} renders in parallel")
+    def one(tag: str):
+        raw = nanobanana.render(urls, prompt, job.stop_requested)
+        ai_path, path, diff_path = (out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_check.jpg"))
+        ai_path.write_bytes(raw)
+        ai = Image.open(ai_path)
+        aligned, params = checks.align(ai, masks["walls"])
+        result = checks.score(aligned, drawn, masks, palette)
+        full = checks.align_full(ai, masks["walls"].shape, params)
+        styleplan.overlay(full, masks).save(path, quality=92)
+        _diff_image(aligned, masks, result).save(diff_path, quality=85)
+        return path, ai_path, diff_path, result
+
     try:
-        with ThreadPoolExecutor(max_workers=n) as pool:
-            paths = list(pool.map(one, range(1, n + 1)))
+        for rnd in range(rounds):
+            label = "" if rnd == 0 else " (another round: none passed yet)"
+            job.progress(10 + 40 * rnd // rounds, f"NanoBanana is restyling {n} versions in parallel{label}")
+            with ThreadPoolExecutor(max_workers=n) as pool:
+                batch = list(pool.map(one, [f"{rnd + 1}_{i}" for i in range(1, n + 1)]))
+            results += batch
+            passed = [r for r in batch if r[3]["passed"]]
+            job.progress(10 + 40 * (rnd + 1) // rounds + 30 // rounds,
+                         f"Checked round {rnd + 1}: {len(passed)} of {n} passed")
+            if passed:
+                break
     except nanobanana.Stopped:
         raise Stopped()
 
-    job.progress(75, "Claude Vision is checking each render against the plan")
-    scores = judge.score_renders(paths, s["geometry"]["rooms"], d / "plan_clean.png")
-    best = judge.best_index(scores)
-
+    best = max(range(len(results)), key=lambda i: (results[i][3]["passed"], results[i][3]["total"]))
     ids = []
-    for i, (path, sc) in enumerate(zip(paths, scores)):
-        ids.append(db.add_render(pid, job.id, "image", storage.rel(pid, path),
-                                 is_best=int(i == best), **sc))
+    for i, (path, ai_path, diff_path, sc) in enumerate(results):
+        public = {k: v for k, v in sc.items() if k != "changed_mask"}
+        ids.append(db.add_render(
+            pid, job.id, "image", storage.rel(pid, path),
+            ai_path=storage.rel(pid, ai_path), diff_path=storage.rel(pid, diff_path),
+            structural=round(sc["walls_kept"] * 100), hallucinations=round(sc["invented"] * 100),
+            total=sc["total"], notes=checks.describe(sc), checks=json.dumps(public), is_best=int(i == best)))
     db.update_project(pid, picked_render=ids[best])
-    job.progress(95, f"Best render: {best + 1} ({scores[best]['total']}/20)")
-    return {"renders": ids, "best": ids[best]}
+    win = results[best][3]
+    job.progress(97, f"Best: {win['total']}/100, " + ("passed every check" if win["passed"]
+                                                       else "failed: " + ", ".join(win["fails"])))
+    return {"renders": ids, "best": ids[best], "passed": sum(r[3]["passed"] for r in results)}
 
 
 STAGES = {"prepare": prepare, "render": render}

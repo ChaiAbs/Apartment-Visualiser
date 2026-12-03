@@ -28,5 +28,6 @@ WORKER_THREADS = int(os.environ.get("WORKER_THREADS", "2"))
 JOB_STALE_AFTER_S = int(os.environ.get("JOB_STALE_AFTER_S", "180"))
 JOB_MAX_ATTEMPTS = int(os.environ.get("JOB_MAX_ATTEMPTS", "2"))
 
-RENDER_CANDIDATES = int(os.environ.get("RENDER_CANDIDATES", "3"))
+RENDER_CANDIDATES = int(os.environ.get("RENDER_CANDIDATES", "3"))   # renders per round
+RENDER_MAX_ROUNDS = int(os.environ.get("RENDER_MAX_ROUNDS", "2"))   # another round only if none passed
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))

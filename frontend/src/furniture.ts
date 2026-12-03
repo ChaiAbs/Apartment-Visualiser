@@ -11,7 +11,8 @@ export interface Palette {
   fabric: string;   // sofa, bedding
   accent: string;   // cushions, throws, rug
   wood: string;     // tables, frames
-  white: string;    // kitchen, bathroom
+  white: string;    // bathroom
+  kitchen: string;  // kitchen joinery
 }
 
 export const DEFAULT_PALETTE: Palette = {
@@ -19,6 +20,7 @@ export const DEFAULT_PALETTE: Palette = {
   accent: "#8a6f8f",
   wood: "#a57c52",
   white: "#f4f2ee",
+  kitchen: "#e6e1da",
 };
 
 type Mats = Record<keyof Palette | "dark" | "stone" | "glass" | "green" | "metal", THREE.Material>;
@@ -30,6 +32,7 @@ function materials(p: Palette): Mats {
     accent: std(p.accent, 0.9),
     wood: std(p.wood, 0.7),
     white: std(p.white, 0.5),
+    kitchen: std(p.kitchen, 0.5),
     dark: std("#2b2b2e", 0.4),
     stone: std("#e6e1da", 0.35),
     metal: std("#9a9ca0", 0.3),
@@ -114,7 +117,7 @@ const BUILD: Record<string, (g: THREE.Group, w: number, d: number, m: Mats, p: P
     }
   },
   kitchen_run(g, w, d, m) {
-    block(g, m.white, w, 0.86, d - 0.02, 0, 0, 0.01);
+    block(g, m.kitchen, w, 0.86, d - 0.02, 0, 0, 0.01);
     block(g, m.stone, w, 0.04, d + 0.02, 0, 0.86, 0);
     block(g, m.metal, 0.55, 0.02, 0.4, -w * 0.15, 0.9, 0.04);    // sink
     block(g, m.dark, 0.6, 0.02, 0.5, w * 0.2, 0.9, 0.02);         // cooktop

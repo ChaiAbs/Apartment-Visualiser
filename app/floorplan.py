@@ -353,10 +353,11 @@ def model_3d(plan: Plan, wall_height_m: float = 2.7) -> dict:
         with_lines, _, _ = _wall_mask(plan, ppp, with_outlines=True)
         labels = [{"name": r.name, "row": int((r.y - oy) * ppp), "col": int((r.x - ox) * ppp),
                    "width_m": r.width_m, "depth_m": r.depth_m} for r in plan.rooms]
-        model["furniture"] = furnish.furnish(labels, walls, with_lines & ~walls, indoor, CELL_M)
+        model["furniture"], model["room_boxes"] = furnish.furnish_with_rooms(
+            labels, walls, with_lines & ~walls, indoor, CELL_M)
     except Exception:  # furniture is a nice-to-have; never lose the model over it
         log.exception("furnishing failed")
-        model["furniture"] = []
+        model["furniture"], model["room_boxes"] = [], []
     return model
 
 

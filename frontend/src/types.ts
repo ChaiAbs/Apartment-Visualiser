@@ -32,6 +32,16 @@ export interface Specs {
   finishes?: Record<string, { material?: string; description?: string; hex?: string } | string>;
 }
 
+export interface Checks {
+  walls_kept: number;
+  invented: number;
+  floor_de: number;
+  brand_kept: number;
+  passed: boolean;
+  fails: string[];
+  total: number;
+}
+
 export interface Render {
   id: number;
   job_id: number;
@@ -42,6 +52,9 @@ export interface Render {
   total: number | null;
   notes: string | null;
   is_best: boolean;
+  checks: Checks | null;
+  ai_url: string | null;
+  check_url: string | null;
 }
 
 export interface Project {
@@ -52,9 +65,11 @@ export interface Project {
   plan_source: "vector" | "raster" | null;
   specs: Specs;
   picked_render: number | null;
+  style_from: { id: string; name: string } | null;
   files: {
     plan: string | null;
     plan_clean: string | null;
+    plan_styled: string | null;
     model: string | null;
     photos: string[];
     walkthrough: string | null;

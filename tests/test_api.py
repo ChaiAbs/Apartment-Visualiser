@@ -6,17 +6,44 @@ from app.main import app
 from tests.conftest import make_brand_pdf, make_plan_pdf, make_zip
 
 
+class FakeNanoBanana:
+    """Sends back our own drawing, made larger like a real reply. Every 3rd one gets an
+    invented dark wardrobe painted on the empty floor, so it should fail the checks."""
+
+    def __init__(self):
+        import threading
+        self.calls = []
+        self.lock = threading.Lock()
+
+    def __call__(self, urls, prompt, stop):
+        import io
+        from PIL import Image, ImageDraw
+        with self.lock:                     # renders run in parallel
+            self.calls.append((list(urls), prompt))
+            n = len(self.calls)
+        img = Image.open(urls[0]).convert("RGB")
+        if n % 3 == 1:
+            # middle of the Study, which has nothing but a desk against the wall
+            cx, cy = int(img.width * 0.74), int(img.height * 0.5)
+            ImageDraw.Draw(img).rectangle((cx - 30, cy - 18, cx + 30, cy + 18), fill=(40, 35, 30))
+        img = img.resize((img.width * 2, img.height * 2))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=95)
+        return buf.getvalue()
+
+
 @pytest.fixture
 def fake_ai(monkeypatch):
     """Replace every AI call so tests are free, fast and offline."""
-    from app.ai import hosting, judge, specs
+    from app.ai import hosting, specs
 
-    monkeypatch.setattr(specs, "brand_spec", lambda p: {"project": "Test", "primary_colours": [], "mood": "calm"})
+    monkeypatch.setattr(specs, "brand_spec", lambda p: {"project": "Test", "mood": "calm", "primary_colours": [
+        {"name": "Plum", "hex": "#5b2a4e", "usage": "accents"}, {"name": "Cream", "hex": "#f3ead8", "usage": "fabric"}]})
     monkeypatch.setattr(specs, "finishes_spec", lambda ps: {"floor": {"description": "oak", "hex": "#c8a27a"}})
-    monkeypatch.setattr(hosting, "url_for", lambda pid, path: "https://example.test/x.png")
-    monkeypatch.setattr(stages.nanobanana, "render", lambda url, prompt, stop: b"\xff\xd8fake")
-    monkeypatch.setattr(judge, "score_renders", lambda paths, rooms, plan=None: [
-        {"structural": 6 + i, "hallucinations": 10, "total": 16 + i, "notes": "ok"} for i in range(len(paths))])
+    monkeypatch.setattr(hosting, "url_for", lambda pid, path: str(path))
+    fake = FakeNanoBanana()
+    monkeypatch.setattr(stages.nanobanana, "render", fake)
+    return fake
 
 
 def client():
@@ -54,9 +81,14 @@ def test_full_flow(fake_ai):
     images = [r for r in p["renders"] if r["kind"] == "image"]
     assert len(images) == 3
     best = next(r for r in images if r["is_best"])
-    assert best["total"] == 18 and p["picked_render"] == best["id"]
+    assert best["checks"]["passed"] and best["total"] >= 95 and p["picked_render"] == best["id"]
+    # the one with the invented wardrobe was caught by the checks
+    caught = [r for r in images if not r["checks"]["passed"]]
+    assert len(caught) == 1 and "invented" in caught[0]["checks"]["fails"]
+    assert c.get(best["ai_url"]).status_code == 200 and c.get(best["check_url"]).status_code == 200
+    assert c.get(p["files"]["plan_styled"]).status_code == 200
 
-    # the user overrules the judge
+    # the user overrules the pick
     other = next(r for r in images if not r["is_best"])
     ok = c.post(f"/api/projects/{pid}/pick", json={"render_id": other["id"], "version": p["version"]})
     assert ok.status_code == 200
@@ -151,6 +183,50 @@ def test_old_model_gets_furniture_added(fake_ai):
     pid = upload(c).json()["project_id"]
     run_queue()
     path = st.project_dir(pid) / "model.json"
-    m = json.loads(path.read_text()); m.pop("furniture"); path.write_text(json.dumps(m))
+    m = json.loads(path.read_text()); m.pop("furniture"); m.pop("room_boxes"); path.write_text(json.dumps(m))
     assert c.get(f"/api/projects/{pid}/model").json()["furniture"]
     assert "furniture" in json.loads(path.read_text())
+
+
+def test_no_pass_means_another_round(fake_ai, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "RENDER_CANDIDATES", 1)   # 1 per round: the first is the bad one
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"})
+    run_queue()
+    images = c.get(f"/api/projects/{pid}").json()["renders"]
+    assert len(images) == 2 and len(fake_ai.calls) == 2
+    best = next(r for r in images if r["is_best"])
+    assert best["checks"]["passed"]
+
+
+def test_lot_in_same_development_reuses_the_style_card(fake_ai, monkeypatch):
+    from app.ai import specs
+    c = client()
+    first = upload(c).json()["project_id"]
+    run_queue()
+    c.post(f"/api/projects/{first}/jobs", json={"stage": "render"})
+    run_queue()
+
+    calls = []
+    monkeypatch.setattr(specs, "brand_spec", lambda p: calls.append("brand") or {})
+    z = make_zip({"Plan 2D.pdf": make_plan_pdf(), "Brand.pdf": make_brand_pdf()})
+    second = c.post("/api/projects", files={"file": ("Lot 2.zip", z, "application/zip")},
+                    data={"style_from": first}).json()["project_id"]
+    run_queue()
+    p2 = c.get(f"/api/projects/{second}").json()
+    assert calls == []                                            # Claude wasn't asked again
+    assert p2["specs"]["brand"] == c.get(f"/api/projects/{first}").json()["specs"]["brand"]
+    assert p2["style_from"]["id"] == first
+
+    fake_ai.calls.clear()
+    c.post(f"/api/projects/{second}/jobs", json={"stage": "render"})
+    run_queue()
+    urls, prompt = fake_ai.calls[0]
+    assert len(urls) == 2 and "same development" in prompt       # the first lot's chosen render is the style reference
+    # someone else's project can't be used as a style source
+    other = TestClient(app).post("/api/projects", files={"file": ("x.zip", z, "application/zip")},
+                                 data={"style_from": first})
+    assert other.status_code == 400

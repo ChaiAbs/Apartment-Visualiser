@@ -73,8 +73,8 @@ export default function App() {
     setCreating(true);
   };
 
-  const upload = async (file: File, name: string) => {
-    const { project_id } = await api.upload(file, name);
+  const upload = async (file: File, name: string, styleFrom: string) => {
+    const { project_id } = await api.upload(file, name, styleFrom);
     open(project_id);
   };
 
@@ -132,7 +132,7 @@ export default function App() {
       </header>
 
       {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
-      {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} />}
+      {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} projects={(projects ?? []).filter((p) => p.status === "ready")} />}
       {projectId && error && <p className="error pad">{error}</p>}
 
       {project && (
@@ -154,7 +154,7 @@ export default function App() {
             <nav className="tabs">
               {([
                 ["model", "3D model"],
-                ["clean", "Clean plan"],
+                ["clean", "Plans"],
                 ["renders", `Renders${candidates.length ? ` (${candidates.length})` : ""}`],
                 ["video", "Video"],
               ] as [Tab, string][]).map(([key, text]) => (
@@ -174,17 +174,22 @@ export default function App() {
 
               {tab === "clean" && (project.files.plan_clean
                 ? <div className="compare">
-                    <figure><figcaption>Original</figcaption><img src={project.files.plan!} alt="" /></figure>
-                    <figure><figcaption>Clean (sent to the image model)</figcaption><img src={project.files.plan_clean} alt="" /></figure>
+                    <figure><figcaption>Original PDF</figcaption><img src={project.files.plan!} alt="" /></figure>
+                    {project.files.plan_styled
+                      ? <figure>
+                          <figcaption>Drawn by code and sent to NanoBanana: exact walls, furniture placed, brand colours. It only restyles this</figcaption>
+                          <img src={project.files.plan_styled} alt="" />
+                        </figure>
+                      : <figure><figcaption>Clean plan</figcaption><img src={project.files.plan_clean} alt="" /></figure>}
                   </div>
                 : <Empty text="Preparing the clean plan…" />)}
 
               {tab === "renders" && (stage === "rendering" && !candidates.length
-                ? <Empty text="Rendering three options in parallel…" spin />
+                ? <Empty text="NanoBanana is restyling three versions; each is checked by code as it comes back…" spin />
                 : candidates.length
                   ? <Renders candidates={candidates} pickedId={project.picked_render} locked={working}
                       onPick={pick} onOpen={setLightbox} />
-                  : <Empty text="Press “Make renders” to furnish the clean plan." />)}
+                  : <Empty text="Press “Make renders”: NanoBanana restyles the furnished plan, and code checks every result." />)}
 
               {tab === "video" && (
                 <div className="videos">
