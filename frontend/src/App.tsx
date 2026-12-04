@@ -135,6 +135,7 @@ export default function App() {
             <JobBar
               job={project.active_job}
               last={project.last_job}
+              modelReady={!!project.files.model}
               onStop={() => project.active_job && api.stopJob(project.active_job.id).then(refresh)}
             />
             {notice && <p className="notice">{notice}</p>}

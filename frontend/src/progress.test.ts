@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { capFor, creep, overall, SPLIT } from "./progress";
+import { capFor, creep, overall, phaseOf } from "./progress";
 
 describe("overall", () => {
-  it("puts the 3D step in the first section and renders after it", () => {
-    expect(overall("prepare", 0)).toBe(0);
-    expect(overall("prepare", 100)).toBe(SPLIT);
-    expect(overall("render", 0)).toBe(SPLIT);
-    expect(overall("render", 100)).toBe(100);
+  it("fills 3D model, then brand & photos, then renders", () => {
+    expect(overall("prepare", 0, false)).toBe(0);
+    expect(overall("prepare", 20, true)).toBe(15);
+    expect(overall("prepare", 100, true)).toBe(40);
+    expect(overall("render", 0, true)).toBe(40);
+    expect(overall("render", 100, true)).toBe(100);
   });
-  it("never goes backwards moving from the 3D step to the renders", () => {
-    expect(overall("render", 3)).toBeGreaterThan(overall("prepare", 95));
+  it("never goes backwards between sections", () => {
+    expect(overall("prepare", 20, true)).toBeGreaterThanOrEqual(overall("prepare", 19, false));
+    expect(overall("render", 3, true)).toBeGreaterThan(overall("prepare", 95, true));
+  });
+  it("names the phase from what's actually done", () => {
+    expect(phaseOf("prepare", false)).toBe("model");
+    expect(phaseOf("prepare", true)).toBe("style");
+    expect(phaseOf("render", true)).toBe("renders");
   });
 });
 
@@ -21,9 +28,10 @@ describe("creep", () => {
     expect(b).toBeGreaterThan(0);
     expect(b).toBeLessThan(a);
   });
-  it("never passes 10 points ahead or its cap", () => {
+  it("never passes 10 points ahead or into the next section", () => {
     expect(creep(10, 10_000)).toBeLessThanOrEqual(20);
-    expect(creep(35, 10_000, capFor("prepare"))).toBeLessThan(SPLIT);
+    expect(creep(10, 10_000, capFor("model"))).toBeLessThan(15);
+    expect(creep(35, 10_000, capFor("style"))).toBeLessThan(40);
     expect(creep(97, 50)).toBe(97);
   });
 });

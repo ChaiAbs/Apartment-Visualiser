@@ -1,4 +1,16 @@
+import { useState } from "react";
 import type { Project } from "../types";
+
+/** An image that shows a spinner in its place until it has loaded. */
+function LoadingImg({ src, className, alt, onClick }: { src: string; className: string; alt: string; onClick: () => void }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className={`img-wrap ${className} ${loaded ? "loaded" : ""}`} onClick={onClick}>
+      {!loaded && <span className="spinner small" />}
+      <img src={src} alt={alt} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
+    </div>
+  );
+}
 
 export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: string) => void }) {
   const { brand, geometry, finishes } = project.specs;
@@ -11,8 +23,9 @@ export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: s
       <section>
         <h3>Original plan</h3>
         {project.files.plan ? (
-          <img className="thumb-wide" src={project.files.plan} alt="Original plan" onClick={() => onOpen(project.files.plan!)} />
-        ) : <div className="placeholder" />}
+          <LoadingImg key={project.files.plan} className="plan" src={project.files.plan} alt="Original plan"
+            onClick={() => onOpen(project.files.plan!)} />
+        ) : <div className="placeholder"><span className="spinner small" /></div>}
       </section>
 
       {project.files.photos.length > 0 && (
@@ -20,7 +33,7 @@ export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: s
           <h3>Reference photos</h3>
           <div className="photos">
             {project.files.photos.slice(0, 9).map((p) => (
-              <img key={p} src={p} alt="" onClick={() => onOpen(p)} />
+              <LoadingImg key={p} className="photo" src={p} alt="" onClick={() => onOpen(p)} />
             ))}
           </div>
         </section>

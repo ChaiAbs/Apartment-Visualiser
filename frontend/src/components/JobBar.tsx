@@ -1,43 +1,54 @@
 import { useEffect, useRef, useState } from "react";
 import type { Job } from "../types";
-import { capFor, creep, overall, SPLIT } from "../progress";
+import { capFor, creep, overall, phaseOf, SECTIONS, type Phase } from "../progress";
 
-const STAGE_LABEL = { prepare: "Building the 3D model", render: "Making renders" } as const;
+const TITLE: Record<Phase, string> = {
+  model: "Building the 3D model",
+  style: "Reading the brand guide and photos",
+  renders: "Making renders",
+};
 
 interface Props {
   job: Job | null;
   last: Job | null;
+  modelReady: boolean;
   onStop: () => void;
 }
 
 /**
- * One bar for the whole run, split in two: the 3D model, then the renders.
- * It only ever moves forward during a run.
+ * One bar for the whole run, in three sections: 3D model, brand & photos, renders.
+ * The title says what's happening now; finished sections get a tick. It only moves forward.
  */
-export function JobBar({ job, last, onStop }: Props) {
+export function JobBar({ job, last, modelReady, onStop }: Props) {
   const shown = job ?? (last && last.status !== "done" ? last : null);
   const running = !!shown && (shown.status === "queued" || shown.status === "running");
-  const pct = useForwardOnly(shown, running);
+  const phase = shown ? phaseOf(shown.stage, modelReady) : "model";
+  const real = shown ? overall(shown.stage, shown.progress, modelReady) : 0;
+  const pct = useForwardOnly(shown, real, capFor(phase), running);
   if (!shown) return null;
 
-  const onRenders = shown.stage === "render";
+  const at = SECTIONS.findIndex((s) => s.key === phase);
   return (
     <div className={`jobbar ${shown.status}`}>
       <div className="jobbar-top">
-        <strong>{STAGE_LABEL[shown.stage]}</strong>
+        <strong>{TITLE[phase]}</strong>
         {shown.status === "queued" && <span className="muted">waiting to start</span>}
         <span className="pct">{Math.round(pct)}%</span>
         {running && <button className="btn ghost small" onClick={onStop}>Stop</button>}
       </div>
       <div className="track split">
         <div className="fill" style={{ width: `${pct}%` }} />
-        <div className="divider" style={{ left: `${SPLIT}%` }} />
+        {SECTIONS.slice(0, -1).map((s) => <div key={s.key} className="divider" style={{ left: `${s.end}%` }} />)}
       </div>
       <div className="sections">
-        <span style={{ width: `${SPLIT}%` }} className={onRenders ? "done" : "on"}>
-          3D model{onRenders ? " ✓" : ""}
-        </span>
-        <span className={onRenders ? "on" : ""}>Renders</span>
+        {SECTIONS.map((s, i) => {
+          const start = i === 0 ? 0 : SECTIONS[i - 1].end;
+          return (
+            <span key={s.key} style={{ width: `${s.end - start}%` }} className={i < at ? "done" : i === at ? "on" : ""}>
+              {s.label}{i < at ? " ✓" : ""}
+            </span>
+          );
+        })}
       </div>
       <div className="jobbar-msg">{shown.error ?? shown.message}</div>
     </div>
@@ -46,13 +57,11 @@ export function JobBar({ job, last, onStop }: Props) {
 
 /**
  * The server only reports progress at real steps, and some (an AI call) take a minute.
- * Between reports the bar creeps forward, slowing as it goes, never past its section.
+ * Between reports the bar creeps forward, slowing as it goes, never into the next section.
  * It never moves backwards during a run: it only starts again from the real value
  * after the bar was hidden, or after a job that failed or was stopped.
  */
-function useForwardOnly(job: Job | null, running: boolean): number {
-  const real = job ? overall(job.stage, job.progress) : 0;
-  const cap = job ? capFor(job.stage) : 95;
+function useForwardOnly(job: Job | null, real: number, cap: number, running: boolean): number {
   const [shown, setShown] = useState(real);
   const last = useRef({ id: job?.id ?? null, status: job?.status ?? null, real, at: Date.now() });
 

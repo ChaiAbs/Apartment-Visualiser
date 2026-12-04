@@ -66,7 +66,15 @@ select {
 .sidebar h3 .small { text-transform: none; letter-spacing: 0; }
 .thumb-wide { border-radius: 8px; background: #fff; cursor: zoom-in; }
 .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.photos img { aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; cursor: zoom-in; }
+.img-wrap { position: relative; cursor: zoom-in; overflow: hidden; background: var(--panel-2); }
+.img-wrap img { display: block; width: 100%; opacity: 0; transition: opacity 0.25s; }
+.img-wrap.loaded img { opacity: 1; }
+.img-wrap .spinner { position: absolute; inset: 0; margin: auto; }
+.img-wrap.plan { border-radius: 8px; min-height: 160px; }
+.img-wrap.plan.loaded { min-height: 0; background: #fff; }
+.img-wrap.photo { aspect-ratio: 4/3; border-radius: 6px; }
+.img-wrap.photo img { height: 100%; object-fit: cover; }
+.spinner.small { width: 20px; height: 20px; border-width: 2px; }
 .swatches { display: flex; flex-direction: column; gap: 6px; }
 .swatch { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .swatch span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #ffffff30; }
@@ -75,7 +83,7 @@ select {
 .rooms li:last-child { border: 0; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
 .clip { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.placeholder { height: 160px; border-radius: 8px; background: var(--panel-2); }
+.placeholder { height: 160px; border-radius: 8px; background: var(--panel-2); display: flex; align-items: center; justify-content: center; }
 
 main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .jobbar { background: var(--panel); border-radius: 14px; padding: 12px 16px; }
@@ -85,8 +93,8 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .track.split { position: relative; margin-bottom: 4px; }
 .track .divider { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--panel); }
 .sections { display: flex; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
-.sections span { flex: none; }
-.sections span:last-child { flex: 1; padding-left: 6px; }
+.sections span { flex: none; padding-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sections span:first-child { padding-left: 0; }
 .sections .on { color: var(--ink); font-weight: 600; }
 .sections .done { color: var(--good); }
 .fill { height: 100%; background: var(--accent); transition: width 0.4s linear; }

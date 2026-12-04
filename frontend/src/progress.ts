@@ -1,20 +1,37 @@
 /**
- * One bar for the whole run: the 3D model fills the first 40%, the renders the rest.
- * The server reports each step (prepare, render) from 0 to 100; this maps them onto one scale,
- * so moving from the 3D step to the renders step never sends the bar backwards.
+ * One bar for the whole run, in three sections:
+ *   3D model (0–15%)   reading the plan; the 3D view appears when it's done
+ *   Style    (15–40%)  Claude reads the brand guide and photos, then the furnished plan is drawn
+ *   Renders  (40–100%) the NanoBanana renders and their checks
+ * The server reports each job (prepare, render) from 0 to 100; prepare covers the first two.
  */
-export const SPLIT = 40;
+export const SECTIONS = [
+  { key: "model", label: "3D model", end: 15 },
+  { key: "style", label: "Brand & photos", end: 40 },
+  { key: "renders", label: "Renders", end: 100 },
+] as const;
 
+export type Phase = (typeof SECTIONS)[number]["key"];
 export type Stage = "prepare" | "render";
 
-export function overall(stage: Stage, pct: number): number {
-  const p = Math.max(0, Math.min(100, pct));
-  return stage === "prepare" ? (p * SPLIT) / 100 : SPLIT + (p * (100 - SPLIT)) / 100;
+const MODEL_DONE_AT = 20;   // the prepare job reports 20 once the 3D model is written
+
+export function phaseOf(stage: Stage, modelReady: boolean): Phase {
+  if (stage === "render") return "renders";
+  return modelReady ? "style" : "model";
 }
 
-/** The furthest the bar may creep in this step: not into the renders section before the 3D is done. */
-export function capFor(stage: Stage): number {
-  return stage === "prepare" ? SPLIT - 1 : 95;
+const clamp = (x: number) => Math.max(0, Math.min(1, x));
+
+export function overall(stage: Stage, pct: number, modelReady: boolean): number {
+  if (stage === "render") return 40 + clamp(pct / 100) * 60;
+  if (!modelReady) return clamp(pct / MODEL_DONE_AT) * 15;
+  return 15 + clamp((pct - MODEL_DONE_AT) / (100 - MODEL_DONE_AT)) * 25;
+}
+
+/** The furthest the bar may creep: never into the next section before this one is done. */
+export function capFor(phase: Phase): number {
+  return phase === "model" ? 14 : phase === "style" ? 39 : 95;
 }
 
 /**
