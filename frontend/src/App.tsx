@@ -159,7 +159,7 @@ export default function App() {
               {/* the 3D model is shown once step 1 is fully done, with its real colours, never halfway */}
               {tab === "model" && (model && stage !== "preparing"
                 ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")} palette={palette} />
-                : stage === "preparing" ? <Empty spin text="Building the 3D model…" />
+                : stage === "preparing" ? <Empty working text="Building the 3D model…" />
                 : <Empty text={project.plan_source === "raster" ? "This plan is a scan, so there are no wall lines to build 3D from."
                     : "No 3D model yet."} />)}
 
@@ -167,9 +167,9 @@ export default function App() {
                 ? <Renders candidates={candidates} pickedId={project.picked_render} locked={working}
                     onPick={pick} onRetry={() => start("render")} onOpen={setLightbox} />
                 : stage === "rendering" || stage === "preparing"
-                  ? <Empty spin text={stage === "preparing"
-                      ? "Reading the plan. Renders start by themselves once it's ready…"
-                      : "NanoBanana is making three versions; code checks each one as it comes back…"} />
+                  ? <Empty working text={stage === "preparing"
+                      ? "Renders start once the 3D model is ready…"
+                      : "Making 3 renders…"} />
                   : project.plan_source === "raster"
                     ? <Empty text="This plan is a scan, so renders can't be checked against its walls." />
                     : <div className="empty">
@@ -191,6 +191,7 @@ export default function App() {
   );
 }
 
-function Empty({ text, spin }: { text: string; spin?: boolean }) {
-  return <div className="empty">{spin && <span className="spinner" />}<p>{text}</p></div>;
+/** A quiet placeholder; while work is running, its line pulses in orange (the progress bar shows the detail). */
+function Empty({ text, working }: { text: string; working?: boolean }) {
+  return <div className="empty"><p className={working ? "pulse" : ""}>{text}</p></div>;
 }

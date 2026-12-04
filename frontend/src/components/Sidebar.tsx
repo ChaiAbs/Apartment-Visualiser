@@ -1,16 +1,5 @@
-import { useState } from "react";
 import type { Project } from "../types";
-
-/** An image that shows a spinner in its place until it has loaded. */
-function LoadingImg({ src, className, alt, onClick }: { src: string; className: string; alt: string; onClick: () => void }) {
-  const [loaded, setLoaded] = useState(false);
-  return (
-    <div className={`img-wrap ${className} ${loaded ? "loaded" : ""}`} onClick={onClick}>
-      {!loaded && <span className="spinner small" />}
-      <img src={src} alt={alt} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
-    </div>
-  );
-}
+import { LoadingImg } from "./LoadingImg";
 
 export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: string) => void }) {
   const { brand, geometry, finishes } = project.specs;

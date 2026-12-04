@@ -219,8 +219,12 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .renders-view { display: flex; flex-direction: column; gap: 16px; }
 .hero { display: grid; grid-template-columns: 1fr 260px; gap: 18px; align-items: start; }
 .hero-image { position: relative; background: #fff; border-radius: 14px; overflow: hidden; cursor: zoom-in; }
-.hero-image img { display: block; width: 100%; max-height: 72vh; object-fit: contain; }
-.hero-image img.flags { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.hero-image:not(.loaded) { min-height: 50vh; }
+.hero-image .spinner { position: absolute; inset: 0; margin: auto; }
+.hero-image img { display: block; width: 100%; max-height: 72vh; object-fit: contain; transition: opacity 0.3s; }
+.hero-image img.cur { opacity: 0; }
+.hero-image.loaded img.cur { opacity: 1; }
+.hero-image img.alt { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; }
 .hero-side { display: flex; flex-direction: column; gap: 14px; background: var(--panel); border-radius: 14px; padding: 16px; }
 .hero-side .btn { text-align: center; text-decoration: none; }
 .switches { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
@@ -233,7 +237,11 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 }
 .thumb.on { border-color: var(--accent); }
 .thumb:disabled { cursor: default; }
-.thumb img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 8px; }
-.thumb .score { font-size: 12px; font-weight: 600; color: var(--muted); }
-.thumb .checks { font-size: 11px; }
+.img-wrap.thumb-img { aspect-ratio: 1; background: #fff; border-radius: 8px; cursor: inherit; }
+.img-wrap.thumb-img img { height: 100%; object-fit: contain; }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+
+/* "working" text in empty panes: orange, softly pulsing; still for people who turn motion off */
+.pulse { color: var(--accent); animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

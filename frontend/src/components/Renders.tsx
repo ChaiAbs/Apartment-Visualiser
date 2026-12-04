@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Render } from "../types";
+import { LoadingImg } from "./LoadingImg";
 import { Switch } from "./Switch";
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
  */
 export function Renders({ candidates, pickedId, locked, onPick, onRetry, onOpen }: Props) {
   const [labels, setLabels] = useState(true);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   if (!candidates.length) return <p className="muted">No renders yet.</p>;
 
   const selected = candidates.find((r) => r.id === pickedId) ?? candidates.find((r) => r.is_best) ?? candidates[0];
@@ -26,8 +28,15 @@ export function Renders({ candidates, pickedId, locked, onPick, onRetry, onOpen 
   return (
     <div className="renders-view">
       <div className="hero">
-        <div className="hero-image" onClick={() => onOpen(src)}>
-          <img src={src} alt="Selected render" />
+        {/* both versions (with and without labels) load together, so the switch is instant;
+            a spinner holds the space until the shown one has arrived, then it fades in */}
+        <div className={`hero-image ${loaded[src] ? "loaded" : ""}`} onClick={() => onOpen(src)}>
+          {!loaded[src] && <span className="spinner" />}
+          {[selected.url, selected.plain_url].filter((s): s is string => !!s).map((s) => (
+            <img key={s} src={s} alt={s === src ? "Selected render" : ""} className={s === src ? "cur" : "alt"}
+              onLoad={() => setLoaded((l) => ({ ...l, [s]: true }))}
+              onError={() => setLoaded((l) => ({ ...l, [s]: true }))} />
+          ))}
         </div>
         <aside className="hero-side">
           <div className="switches">
@@ -50,7 +59,7 @@ export function Renders({ candidates, pickedId, locked, onPick, onRetry, onOpen 
               onClick={() => r.id !== selected.id && onPick(r.id)}
               title="Show this one"
             >
-              <img src={r.plain_url ?? r.url} alt={`Render ${i + 1}`} />
+              <LoadingImg className="thumb-img" src={r.plain_url ?? r.url} alt={`Render ${i + 1}`} />
             </button>
           ))}
         </div>
