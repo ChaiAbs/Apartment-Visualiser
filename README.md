@@ -15,24 +15,24 @@ flowchart TD
   C --> E
   E --> F["NanoBanana makes it photo-real"]
   F --> G["Code checks each image"]
-  G --> H["Best render"]
+  G --> H["Best shown first<br/>pick another by eye"]
 ```
 
 1. **Read the plan.** Code reads the walls, room names and scale straight from the PDF, and finds terraces from the paving drawn on it. No AI, so the geometry is exact.
 2. **Build the 3D model.** Furniture is placed by rules (beds against walls, nothing in front of doors) and shown in the browser with Three.js.
 3. **Read the brand.** Claude reads the brand guide and photos once into a style card: colours and finishes. Lots in the same development reuse it.
 4. **Make renders.** Code draws the furnished plan in those colours. NanoBanana only makes it look real, three versions at once.
-5. **Check them.** Code compares each image with what it drew: are the walls still there, was anything added to empty floor, is the floor the right finish, are the brand colours kept? The real walls and room names are painted back on top, and the best one that passed is shown.
+5. **Check them.** Code compares each image with what it drew: are the walls still there, was anything added to empty floor, is the floor the right finish, are the brand colours kept? The real walls and room names are painted back on top. The best one is shown first; you can pick another from the thumbnails, turn labels off, and download.
 
-Slow work runs as background jobs in a queue, so the page stays responsive and shows progress. Renders start by themselves once the plan is read.
+It runs in two steps, shown as one progress bar: **3D model** (steps 1–3; the model appears when this is done, in the brand colours), then **renders** (steps 4–5), which start by themselves. Slow work runs as background jobs in a queue, so the page stays responsive.
 
 ## Screenshots
 
 | | |
 |---|---|
 | **Projects**<br>![Projects](screenshots/1-projects.png) | **New project**<br>![New project](screenshots/2-new-project.png) |
-| **Reading the plan**<br>![Preparing](screenshots/3-preparing.png) | **3D model**<br>![3D model](screenshots/4-model.png) |
-| **Renders**: the best one, with its checks<br>![Renders](screenshots/5-renders-live.png) | **Show flagged**: red marks anything the AI added<br>![Flagged](screenshots/6-flagged.png) |
+| **Step 1 running**: one bar, two steps<br>![Preparing](screenshots/3-preparing.png) | **3D model**<br>![3D model](screenshots/4-model.png) |
+| **Renders**: best first, pick another below<br>![Renders](screenshots/5-renders.png) | **Labels off**, ready to download<br>![No labels](screenshots/6-no-labels.png) |
 
 ## Run it locally
 
