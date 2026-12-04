@@ -24,7 +24,7 @@ import numpy as np
 from PIL import Image
 
 from app import checks, config, db, floorplan, storage, styleplan
-from app.ai import hosting, nanobanana, specs
+from app.ai import gemini_image, hosting, nanobanana, specs
 
 log = logging.getLogger(__name__)
 
@@ -159,10 +159,15 @@ def render(job: Job) -> dict:
     drawn_lab = checks.lab(drawn)
     check_lock = threading.Lock()   # renders arrive in parallel, but are checked one at a time (512 MB servers)
 
-    urls = [hosting.url_for(pid, d / "plan_styled.png")]
     ref = _style_reference(project)
-    if ref:
-        urls.append(hosting.url_for(*ref))
+    inputs = [d / "plan_styled.png"] + ([ref[1]] if ref else [])
+    if config.IMAGE_PROVIDER == "google":
+        # Google takes the images inside the request
+        send = lambda: gemini_image.render(inputs, prompt, job.stop_requested)
+    else:
+        # NanoBanana's reseller fetches them from links
+        urls = [hosting.url_for(pid, inputs[0])] + ([hosting.url_for(*ref)] if ref else [])
+        send = lambda: nanobanana.render(urls, prompt, job.stop_requested)
     model = json.loads((d / "model.json").read_text())
     prompt = nanobanana.build_prompt(s.get("finishes", {}), s.get("brand", {}), has_reference=bool(ref),
                                      inventory=styleplan.inventory(model))
@@ -176,7 +181,7 @@ def render(job: Job) -> dict:
         """One NanoBanana render, tried up to RENDER_TRIES times. None if every try failed."""
         for attempt in range(1, config.RENDER_TRIES + 1):
             try:
-                return nanobanana.render(urls, prompt, job.stop_requested)
+                return send()
             except nanobanana.Stopped:
                 raise
             except Exception as e:  # refusals, timeouts, network errors: try again, then give up on this one

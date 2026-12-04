@@ -276,6 +276,12 @@ def overlay(ai: Image.Image, masks: dict, wall_colour: tuple = WALL, labels: boo
     out = ai.convert("RGB").copy()
     h0, w0 = masks["walls"].shape
     sx, sy = out.width / w0, out.height / h0
+    # outside the apartment is plain white, as in our drawing, whatever the model put there
+    # (gardens, trees, ground). A small margin keeps the walls' outer edge and terrace rails intact.
+    inside = masks["walls"] | masks["indoor"] | masks["terrace"] | masks["furniture"]
+    outside = ~ndimage.binary_dilation(inside, iterations=3)
+    out.paste(Image.new("RGB", out.size, (255, 255, 255)), (0, 0),
+              Image.fromarray(outside.astype(np.uint8) * 255).resize(out.size, Image.NEAREST))
     wall = Image.fromarray(masks["walls"].astype(np.uint8) * 255).resize(out.size, Image.NEAREST)
     out.paste(Image.new("RGB", out.size, wall_colour), (0, 0), wall)
     if not labels:

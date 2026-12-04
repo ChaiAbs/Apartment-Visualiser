@@ -274,3 +274,30 @@ def test_site_address_without_https_is_fixed(monkeypatch):
     assert importlib.reload(config).PUBLIC_BASE_URL == "https://primax-validator.onrender.com"
     monkeypatch.setenv("PUBLIC_BASE_URL", "")
     importlib.reload(config)
+
+
+def test_google_provider_gets_the_drawing_itself(fake_ai, monkeypatch):
+    """With IMAGE_PROVIDER=google the drawing goes to Google as a file, with no links made."""
+    from app import config
+    from app.ai import hosting
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "google")
+    monkeypatch.setattr(hosting, "url_for", lambda *a: pytest.fail("no links for Google"))
+    monkeypatch.setattr(stages.gemini_image, "render", fake_ai)
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"})
+    run_queue()
+    assert len(c.get(f"/api/projects/{pid}").json()["renders"]) == 3
+    sent = fake_ai.calls[0][0]
+    assert str(sent[0]).endswith("plan_styled.png")
+
+
+def test_google_reply_is_read_from_the_model_output_step():
+    import base64
+    from app.ai import gemini_image
+    body = {"steps": [{"type": "user_input"},
+                      {"type": "model_output", "content": [{"type": "text", "text": "ok"},
+                                                           {"type": "image", "data": base64.b64encode(b"IMG").decode()}]}]}
+    assert gemini_image.output_image(body) == b"IMG"
+    assert gemini_image.output_image({"steps": []}) is None

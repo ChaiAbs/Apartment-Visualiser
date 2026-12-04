@@ -31,6 +31,7 @@ def build_prompt(finishes: dict, brand: dict, has_reference: bool, inventory: st
         "STRICT RULES: keep the exact framing and top-down view. Every wall, opening, room and piece of "
         "furniture must stay exactly where it is, at exactly the same size. Do not add, remove, move or "
         "resize anything: no new walls, wardrobes, rugs, plants or furniture. Empty floor stays empty floor. "
+        "Everything outside the apartment stays plain white: no garden, trees, ground, paving or shadows. "
         "Do not add any text, labels, dimensions or logos. Keep walls as solid dark charcoal. "
         "Only change materials, textures, lighting and shadows. "
         + (f"The furniture in each room is exactly this and nothing more: {inventory}. " if inventory else "")

@@ -37,3 +37,8 @@ RENDER_MAX_ROUNDS = int(os.environ.get("RENDER_MAX_ROUNDS", "1"))   # >1 adds an
 RENDER_TRIES = int(os.environ.get("RENDER_TRIES", "2"))             # tries per render before giving up on it
 AUTO_RENDER = os.environ.get("AUTO_RENDER", "1") == "1"            # start renders as soon as a plan is prepared
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))
+
+# Who makes the photo-real renders: "nanobanana" (the reseller, needs NANOBANANA_API_KEY and public
+# links to our files) or "google" (Nano Banana 2 straight from Google, needs GEMINI_API_KEY; images
+# go inside the request, so no links needed). Same model and prompt either way.
+IMAGE_PROVIDER = os.environ.get("IMAGE_PROVIDER", "nanobanana").strip().lower()

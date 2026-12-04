@@ -82,5 +82,9 @@ def temp_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "storage" / "app.db")
     monkeypatch.setattr(config, "RUN_WORKER_IN_PROCESS", False)
     monkeypatch.setattr(config, "AUTO_RENDER", False)   # tests start renders themselves, except where noted
+    # never reach a real image service from tests, whatever .env says
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "nanobanana")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("NANOBANANA_API_KEY", raising=False)
     monkeypatch.setattr(db, "_initialised", False)
     yield tmp_path
