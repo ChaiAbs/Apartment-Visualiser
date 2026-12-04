@@ -6,8 +6,8 @@ const job = (stage: Job["stage"], status: Job["status"] = "running"): Job => ({
   id: 1, project_id: "p", stage, status, progress: 10, message: "", error: null, log: [],
 });
 
-const render = (id: number, job_id: number, total: number, kind: Render["kind"] = "image"): Render => ({
-  id, job_id, kind, url: "",
+const render = (id: number, job_id: number, total: number): Render => ({
+  id, job_id, url: "",
   structural: total / 2, hallucinations: total / 2, total, notes: null, is_best: false,
   checks: null, plain_url: null, flags_url: null,
 });

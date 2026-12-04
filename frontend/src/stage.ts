@@ -18,7 +18,7 @@ export function stageOf(p: Project | null): Stage {
   const active = p.active_job?.stage;
   if (p.status === "preparing" || active === "prepare") return "preparing";
   if (active === "render") return "rendering";
-  if (p.renders.some((r) => r.kind === "image")) return "renders_ready";
+  if (p.renders.length) return "renders_ready";
   return "ready";
 }
 
@@ -26,7 +26,7 @@ export const busy = (s: Stage) => s === "preparing" || s === "rendering";
 
 /** The latest batch of render candidates (one render job), best first. */
 export function latestCandidates(p: Project) {
-  const images = p.renders.filter((r) => r.kind === "image");
+  const images = p.renders;
   if (!images.length) return [];
   const lastJob = Math.max(...images.map((r) => r.job_id));
   return images

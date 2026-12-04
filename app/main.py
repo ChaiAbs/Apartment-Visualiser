@@ -117,11 +117,11 @@ def get_project(pid: str, uid: str = Depends(current_user)):
             "photos": [file_url(pid, storage.rel(pid, ph)) for ph in photos],
         },
         "renders": [{
-            "id": r["id"], "job_id": r["job_id"], "kind": r["kind"], "url": file_url(pid, r["path"]),
+            "id": r["id"], "job_id": r["job_id"], "url": file_url(pid, r["path"]),
             "structural": r["structural"], "hallucinations": r["hallucinations"], "total": r["total"],
             "notes": r["notes"], "is_best": bool(r["is_best"]), "checks": r.get("checks"),
             "plain_url": file_url(pid, r.get("plain_path")), "flags_url": file_url(pid, r.get("diff_path")),
-        } for r in renders if r["kind"] == "image"],
+        } for r in renders],
         "active_job": _job_out(active) if active else None,
         "last_job": _job_out(jobs[0]) if jobs else None,
     }
@@ -187,7 +187,7 @@ class Pick(BaseModel):
 def pick(pid: str, body: Pick, uid: str = Depends(current_user)):
     own_project(pid, uid)
     r = db.get_render(body.render_id)
-    if not r or r["project_id"] != pid or r["kind"] != "image":
+    if not r or r["project_id"] != pid:
         raise HTTPException(404, "Render not found")
     if not db.pick_render(pid, body.render_id, body.version):
         raise HTTPException(409, "This project changed since you loaded it. Reload and try again.")

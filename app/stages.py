@@ -84,6 +84,7 @@ def prepare(job: Job) -> dict:
             brand_f = pool.submit(specs.brand_spec, brand_pdf) if brand_pdf.exists() else None
             fin_f = pool.submit(specs.finishes_spec, photos) if photos else None
             brand = brand_f.result() if brand_f else {}
+            job.progress(60, "Brand guide read; Claude is reading the reference photos")
             finishes = fin_f.result() if fin_f else {}
 
     all_specs = {"geometry": geometry, "brand": brand, "finishes": finishes}
@@ -184,7 +185,23 @@ def render(job: Job) -> dict:
                     errors.append(str(e))
         return None
 
+    # progress moves as each render comes back, not only when the whole round ends
+    state = {"base": 10, "span": 70, "done": 0}
+    tick_lock = threading.Lock()
+
+    def tick():
+        with tick_lock:
+            state["done"] += 1
+            pct = state["base"] + state["span"] * state["done"] // n
+            job.progress(pct, f"{state['done']} of {n} renders back and checked")
+
     def one(tag: str):
+        try:
+            return _one(tag)
+        finally:
+            tick()
+
+    def _one(tag: str):
         raw = ask(tag)
         if raw is None:
             return None
@@ -209,14 +226,15 @@ def render(job: Job) -> dict:
     try:
         for rnd in range(rounds):
             label = "" if rnd == 0 else " (another round: none passed yet)"
-            job.progress(10 + 40 * rnd // rounds, f"NanoBanana is restyling {n} versions in parallel{label}")
+            state.update(base=10 + 70 * rnd // rounds, span=70 // rounds, done=0)
+            job.progress(state["base"], f"NanoBanana is restyling {n} versions in parallel{label}")
             with ThreadPoolExecutor(max_workers=n) as pool:
                 batch = [r for r in pool.map(one, [f"{rnd + 1}_{i}" for i in range(1, n + 1)]) if r]
             results += batch
             passed = [r for r in batch if r[3]["passed"]]
             failed = f", {n - len(batch)} refused by NanoBanana" if len(batch) < n else ""
-            job.progress(10 + 40 * (rnd + 1) // rounds + 30 // rounds,
-                         f"Checked round {rnd + 1}: {len(passed)} of {len(batch)} passed{failed}")
+            job.progress(10 + 70 * (rnd + 1) // rounds,
+                         f"Checked round {rnd + 1}: {len(passed)} of {len(batch)} met every check{failed}")
             if passed:
                 break
     except nanobanana.Stopped:
@@ -230,15 +248,15 @@ def render(job: Job) -> dict:
     for i, (path, ai_path, (plain_path, flags_path), sc) in enumerate(results):
         public = {k: v for k, v in sc.items() if k != "changed_mask"}
         ids.append(db.add_render(
-            pid, job.id, "image", storage.rel(pid, path),
+            pid, job.id, storage.rel(pid, path),
             ai_path=storage.rel(pid, ai_path), plain_path=storage.rel(pid, plain_path),
             diff_path=storage.rel(pid, flags_path),
             structural=round(sc["walls_kept"] * 100), hallucinations=round(sc["invented"] * 100),
             total=sc["total"], notes=checks.describe(sc), checks=json.dumps(public), is_best=int(i == best)))
     db.update_project(pid, picked_render=ids[best])
     win = results[best][3]
-    job.progress(97, f"Best: {win['total']}/100, " + ("passed every check" if win["passed"]
-                                                       else "failed: " + ", ".join(win["fails"])))
+    met = 4 - len(win["fails"])
+    job.progress(97, "Best render meets every check" if win["passed"] else f"Best render meets {met} of 4 checks")
     return {"renders": ids, "best": ids[best], "passed": sum(r[3]["passed"] for r in results)}
 
 

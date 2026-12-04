@@ -45,7 +45,6 @@ export interface Checks {
 export interface Render {
   id: number;
   job_id: number;
-  kind: "image";
   url: string;
   structural: number | null;
   hallucinations: number | null;

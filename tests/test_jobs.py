@@ -72,8 +72,8 @@ def test_stale_job_is_requeued_then_failed(monkeypatch):
 def test_pick_render_uses_version_check():
     uid, pid = _project()
     jid = db.create_job(pid, uid, "render")
-    r1 = db.add_render(pid, jid, "image", "a.jpg")
-    r2 = db.add_render(pid, jid, "image", "b.jpg")
+    r1 = db.add_render(pid, jid, "a.jpg")
+    r2 = db.add_render(pid, jid, "b.jpg")
     v = db.get_project(pid)["version"]
 
     assert db.pick_render(pid, r1, v) is True          # Alice saves

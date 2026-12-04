@@ -61,10 +61,7 @@ CREATE TABLE IF NOT EXISTS renders (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id      TEXT NOT NULL REFERENCES projects(id),
     job_id          INTEGER NOT NULL REFERENCES jobs(id),
-    kind            TEXT NOT NULL,                     -- image (older projects may hold 'video')
     path            TEXT NOT NULL,
-    frame_path      TEXT,
-    source_render   INTEGER,
     structural      INTEGER,
     hallucinations  INTEGER,
     total           INTEGER,
@@ -121,6 +118,14 @@ def init() -> None:
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
             if col not in cols:   # databases made before these columns existed
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+        # the AI video feature was removed: drop its rows and columns from older databases
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(renders)")}
+        if "kind" in cols:
+            conn.execute("DELETE FROM renders WHERE kind != 'image'")
+        for col in ("kind", "frame_path", "source_render"):
+            if col in cols:
+                conn.execute(f"ALTER TABLE renders DROP COLUMN {col}")
+        conn.commit()
         conn.close()
         _initialised = True
 
@@ -326,9 +331,9 @@ def sweep_stale_jobs() -> int:
 
 # ── renders ──────────────────────────────────────────────────────────────────
 
-def add_render(pid: str, job_id: int, kind: str, path: str, **fields) -> int:
-    cols = ["project_id", "job_id", "kind", "path", "created_at", *fields]
-    vals = [pid, job_id, kind, path, time.time(), *fields.values()]
+def add_render(pid: str, job_id: int, path: str, **fields) -> int:
+    cols = ["project_id", "job_id", "path", "created_at", *fields]
+    vals = [pid, job_id, path, time.time(), *fields.values()]
     with tx() as c:
         cur = c.execute(f"INSERT INTO renders({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", vals)
         return cur.lastrowid

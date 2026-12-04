@@ -33,7 +33,7 @@ JOB_STALE_AFTER_S = int(os.environ.get("JOB_STALE_AFTER_S", "180"))
 JOB_MAX_ATTEMPTS = int(os.environ.get("JOB_MAX_ATTEMPTS", "2"))
 
 RENDER_CANDIDATES = int(os.environ.get("RENDER_CANDIDATES", "3"))   # renders per round
-RENDER_MAX_ROUNDS = int(os.environ.get("RENDER_MAX_ROUNDS", "2"))   # another round only if none passed
+RENDER_MAX_ROUNDS = int(os.environ.get("RENDER_MAX_ROUNDS", "1"))   # >1 adds another round if none passed
 RENDER_TRIES = int(os.environ.get("RENDER_TRIES", "2"))             # tries per render before giving up on it
 AUTO_RENDER = os.environ.get("AUTO_RENDER", "1") == "1"            # start renders as soon as a plan is prepared
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))

@@ -24,8 +24,8 @@ function CheckList({ c }: { c: Checks }) {
       {ROWS.map((row) => {
         const ok = !c.fails.includes(row.key);
         return (
-          <li key={row.key} className={ok ? "ok" : "bad"}>
-            <span>{ok ? "✓" : "✗"} {row.label}</span>
+          <li key={row.key} className={ok ? "ok" : "warn"}>
+            <span>{ok ? "✓" : "!"} {row.label}</span>
             <span>{row.show(c)}</span>
           </li>
         );
@@ -34,11 +34,14 @@ function CheckList({ c }: { c: Checks }) {
   );
 }
 
+/** "3 of 4 checks met": what the checks found, without a pass/fail grade. */
 function Verdict({ r }: { r: Render }) {
+  if (!r.checks) return null;
+  const met = ROWS.length - r.checks.fails.length;
   return (
     <span className="score-row">
-      <span className="score">{r.total}/100</span>
-      {r.checks && <span className={`tag ${r.checks.passed ? "pass" : "fail"}`}>{r.checks.passed ? "Passed" : "Failed"}</span>}
+      <span className="score">{met} of {ROWS.length} checks met</span>
+      {r.checks.passed && <span className="tag pass">All clear</span>}
     </span>
   );
 }
@@ -61,8 +64,9 @@ export function Renders({ candidates, pickedId, locked, onPick, onRetry, onOpen 
     <div className="renders-view">
       <div className="renders-head">
         <span className="muted small">
-          {passed} of {candidates.length} passed every check
-          {passed === 0 && ": showing the closest. Try again for new versions."}
+          {passed > 0
+            ? `${passed} of ${candidates.length} met every check.`
+            : `Showing the closest of ${candidates.length}. Try again for new versions.`}
         </span>
         <button className="btn ghost small" disabled={locked} onClick={onRetry}>Try again</button>
       </div>
@@ -102,7 +106,6 @@ export function Renders({ candidates, pickedId, locked, onPick, onRetry, onOpen 
             >
               <img src={r.plain_url ?? r.url} alt={`Render ${i + 1}`} />
               <Verdict r={r} />
-              {r.checks && <CheckList c={r.checks} />}
             </button>
           ))}
         </div>

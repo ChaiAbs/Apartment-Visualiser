@@ -78,7 +78,7 @@ def test_full_flow(fake_ai):
     run_queue()
     assert c.get(f"/api/jobs/{job['id']}").json()["status"] == "done"
     p = c.get(f"/api/projects/{pid}").json()
-    images = [r for r in p["renders"] if r["kind"] == "image"]
+    images = p["renders"]
     assert len(images) == 3
     best = next(r for r in images if r["is_best"])
     assert best["checks"]["passed"] and best["total"] >= 95 and p["picked_render"] == best["id"]
@@ -183,6 +183,7 @@ def test_old_model_gets_furniture_added(fake_ai):
 def test_no_pass_means_another_round(fake_ai, monkeypatch):
     from app import config
     monkeypatch.setattr(config, "RENDER_CANDIDATES", 1)   # 1 per round: the first is the bad one
+    monkeypatch.setattr(config, "RENDER_MAX_ROUNDS", 2)   # off by default; still works when turned on
     c = client()
     pid = upload(c).json()["project_id"]
     run_queue()
