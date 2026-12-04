@@ -219,9 +219,10 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .renders-view { display: flex; flex-direction: column; gap: 16px; }
 .hero { display: grid; grid-template-columns: 1fr 260px; gap: 18px; align-items: start; }
 .hero-image { position: relative; background: #fff; border-radius: 14px; overflow: hidden; cursor: zoom-in; }
-.hero-image:not(.loaded) { min-height: 50vh; }
+.hero-image:not(.loaded) { min-height: 40vh; }
 .hero-image .spinner { position: absolute; inset: 0; margin: auto; }
-.hero-image img { display: block; width: 100%; max-height: 72vh; object-fit: contain; transition: opacity 0.3s; }
+/* short enough that the big render and the row of thumbnails fit on one screen */
+.hero-image img { display: block; width: 100%; height: clamp(300px, calc(100vh - 430px), 72vh); object-fit: contain; transition: opacity 0.3s; }
 .hero-image img.cur { opacity: 0; }
 .hero-image.loaded img.cur { opacity: 1; }
 .hero-image img.alt { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; }
@@ -230,7 +231,7 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .switches { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 8px; }
 .key.red { background: #eb1e1e; } .key.blue { background: #286eff; }
-.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 130px)); gap: 10px; }
 .thumb {
   display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--panel); color: inherit;
   font: inherit; border: 2px solid transparent; border-radius: 12px; padding: 8px; cursor: pointer;
