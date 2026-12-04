@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Job } from "../types";
-import { capFor, creep, overall, phaseOf, SECTIONS, type Phase } from "../progress";
+import { capFor, creep, overall, phaseOf, SECTIONS, sectionOf, type Phase } from "../progress";
 
 const TITLE: Record<Phase, string> = {
-  model: "Building the 3D model",
+  plan: "Reading the floor plan",
   style: "Reading the brand guide and photos",
   renders: "Making renders",
 };
@@ -16,18 +16,18 @@ interface Props {
 }
 
 /**
- * One bar for the whole run, in three sections: 3D model, brand & photos, renders.
+ * One bar for the whole run, in two sections: 3D model, then renders.
  * The title says what's happening now; finished sections get a tick. It only moves forward.
  */
 export function JobBar({ job, last, modelReady, onStop }: Props) {
   const shown = job ?? (last && last.status !== "done" ? last : null);
   const running = !!shown && (shown.status === "queued" || shown.status === "running");
-  const phase = shown ? phaseOf(shown.stage, modelReady) : "model";
+  const phase = shown ? phaseOf(shown.stage, modelReady) : "plan";
   const real = shown ? overall(shown.stage, shown.progress, modelReady) : 0;
   const pct = useForwardOnly(shown, real, capFor(phase), running);
   if (!shown) return null;
 
-  const at = SECTIONS.findIndex((s) => s.key === phase);
+  const at = sectionOf(phase);
   return (
     <div className={`jobbar ${shown.status}`}>
       <div className="jobbar-top">

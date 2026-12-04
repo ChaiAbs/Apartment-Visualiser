@@ -1,24 +1,28 @@
 /**
- * One bar for the whole run, in three sections:
- *   3D model (0–15%)   reading the plan; the 3D view appears when it's done
- *   Style    (15–40%)  Claude reads the brand guide and photos, then the furnished plan is drawn
+ * One bar for the whole run, in two sections:
+ *   3D model (0–40%)   reading the plan (to 15%), then Claude reading the brand guide and photos;
+ *                      the 3D view appears when the whole section is done, in its real colours
  *   Renders  (40–100%) the NanoBanana renders and their checks
- * The server reports each job (prepare, render) from 0 to 100; prepare covers the first two.
+ * The server reports each job (prepare, render) from 0 to 100 on its own; this puts them on one scale.
  */
 export const SECTIONS = [
-  { key: "model", label: "3D model", end: 15 },
-  { key: "style", label: "Brand & photos", end: 40 },
+  { key: "model", label: "3D model", end: 40 },
   { key: "renders", label: "Renders", end: 100 },
 ] as const;
 
-export type Phase = (typeof SECTIONS)[number]["key"];
+/** What's happening now, for the title. "plan" and "style" are both inside the 3D model section. */
+export type Phase = "plan" | "style" | "renders";
+
+export function sectionOf(phase: Phase): number {
+  return phase === "renders" ? 1 : 0;
+}
 export type Stage = "prepare" | "render";
 
-const MODEL_DONE_AT = 20;   // the prepare job reports 20 once the 3D model is written
+const MODEL_DONE_AT = 20;   // the prepare job reports 20 once the plan has been read
 
 export function phaseOf(stage: Stage, modelReady: boolean): Phase {
   if (stage === "render") return "renders";
-  return modelReady ? "style" : "model";
+  return modelReady ? "style" : "plan";
 }
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -31,7 +35,7 @@ export function overall(stage: Stage, pct: number, modelReady: boolean): number 
 
 /** The furthest the bar may creep: never into the next section before this one is done. */
 export function capFor(phase: Phase): number {
-  return phase === "model" ? 14 : phase === "style" ? 39 : 95;
+  return phase === "plan" ? 14 : phase === "style" ? 39 : 95;
 }
 
 /**

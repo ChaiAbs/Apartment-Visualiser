@@ -156,10 +156,11 @@ export default function App() {
             </nav>
 
             <section className="stage">
-              {tab === "model" && (model
+              {/* the 3D model is shown once step 1 is fully done, with its real colours, never halfway */}
+              {tab === "model" && (model && stage !== "preparing"
                 ? <ModelViewer model={model} floorColour={hex("floor")} wallColour={hex("walls")} palette={palette} />
-                : <Empty text={stage === "preparing" ? "Reading the walls from the PDF…"
-                    : project.plan_source === "raster" ? "This plan is a scan, so there are no wall lines to build 3D from."
+                : stage === "preparing" ? <Empty spin text="Building the 3D model…" />
+                : <Empty text={project.plan_source === "raster" ? "This plan is a scan, so there are no wall lines to build 3D from."
                     : "No 3D model yet."} />)}
 
               {tab === "renders" && (candidates.length && stage !== "rendering"
