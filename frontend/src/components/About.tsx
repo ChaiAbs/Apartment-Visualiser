@@ -72,9 +72,15 @@ export function About({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="about-back" onClick={onClose}>
-      <div className="about" role="dialog" aria-label="What changed in v2" onClick={(e) => e.stopPropagation()}>
+      <div className="about" role="dialog" aria-label="About Apartment Visualiser" onClick={(e) => e.stopPropagation()}>
         <button className="about-close" onClick={onClose} aria-label="Close">×</button>
-        <h2>What changed in v2</h2>
+        <h2>About</h2>
+        <p>
+          Marketing renders for apartments take days and often get the layout wrong. Apartment Visualiser
+          takes the floor plan, brand guide and reference photos and, in minutes, gives back a 3D model and renders
+          that match the real walls.
+        </p>
+        <h3>What changed in v2</h3>
         <div className="about-scroll">
           <table>
             <thead>
@@ -90,10 +96,6 @@ export function About({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         </div>
-        <p className="small muted">
-          <b>Next steps:</b> run hundreds of lots by swapping SQLite for Postgres and adding more workers,
-          and measure the checks against renders a person has rated.
-        </p>
       </div>
     </div>
   );
