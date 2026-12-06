@@ -360,13 +360,16 @@ def test_real_brand_guide_is_not_taken_for_a_plan(tmp_path, monkeypatch):
     import pytest
     from pathlib import Path
     from app import ingest, storage
+    sample_path = Path(__file__).parent.parent / "sample.zip"
+    if not sample_path.exists():
+        pytest.skip("sample.zip (the real project files) is only on the developer's machine")
     monkeypatch.setattr(storage, "project_dir", lambda pid: tmp_path / pid)
-    sample = zipfile.ZipFile(Path(__file__).parent.parent / "sample.zip")
+    sample = zipfile.ZipFile(sample_path)
     brand = next(n for n in sample.namelist() if "Brand" in n)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("brand.pdf", sample.read(brand))
     with pytest.raises(ingest.UploadError):
         ingest.unpack("p1", buf.getvalue())
-    found = ingest.unpack("p2", (Path(__file__).parent.parent / "sample.zip").read_bytes())
+    found = ingest.unpack("p2", sample_path.read_bytes())
     assert found["plan"] == "2D Plan.pdf" and found["brand"] == brand
