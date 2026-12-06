@@ -7,7 +7,6 @@ import { Renders } from "./components/Renders";
 import { Sidebar } from "./components/Sidebar";
 import { Projects } from "./components/Projects";
 import { Upload } from "./components/Upload";
-import { Waves } from "./components/Waves";
 import { paletteFrom } from "./palette";
 import { busy, latestCandidates, stageOf } from "./stage";
 import type { Model3D, ProjectSummary } from "./types";
@@ -109,9 +108,8 @@ export default function App() {
     <div className="app">
       <header className="top">
         <div className="brand">
-          <img className="mark" src="/primax-logo.svg" alt="PRiMAX · All projects" title="All projects"
-            role="link" onClick={() => open(null)} />
-          <span className="sub">Apartment Visualiser</span>
+          <span className="mark" role="link" title="All projects" onClick={() => open(null)}>Apartment Visualiser</span>
+          <span className="sub">built for PRiMAX</span>
         </div>
         <div className="actions">
           {projectId && (
@@ -122,7 +120,6 @@ export default function App() {
       </header>
       {about && <About onClose={() => setAbout(false)} />}
 
-      {!projectId && <Waves />}
       {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
       {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} />}
       {projectId && error && (

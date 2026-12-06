@@ -31,7 +31,7 @@ button, select { font: inherit; }
   background: var(--bg); z-index: 5; flex-wrap: wrap;
 }
 .brand { display: flex; align-items: center; gap: 14px; }
-.mark { height: 22px; width: auto; display: block; cursor: pointer; }
+.mark { font: 500 22px/1 Sora, Inter, sans-serif; letter-spacing: 0; color: #fff; cursor: pointer; }
 .sub { color: var(--muted); padding-left: 14px; border-left: 1px solid var(--line); }
 .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 select {
@@ -278,5 +278,19 @@ h1, h2, .project-title { font-weight: 500; letter-spacing: -0.01em; }
 .step-no { color: var(--accent); font-weight: 600; margin-right: 2px; }
 .sections .done .step-no { color: inherit; }
 
-/* moving orange waves behind the projects and new-project screens */
-.waves { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+/* warm orange glow rising from the bottom of the screen, breathing slowly */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 150% 120% at 50% 115%, rgba(235, 120, 45, 0.8), rgba(190, 75, 20, 0.5) 30%, rgba(120, 40, 10, 0.28) 55%, rgba(40, 14, 4, 0.12) 80%, transparent 100%),
+    radial-gradient(ellipse 70% 60% at 8% 110%, rgba(210, 80, 20, 0.35), transparent 70%),
+    linear-gradient(#0b0b0c, #0b0b0c);
+  transform-origin: 50% 100%;
+  animation: glow 3s ease-in-out infinite;
+}
+/* pulses: brightens and swells, then fades back */
+@keyframes glow {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
