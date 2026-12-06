@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
+import { About } from "./components/About";
 import { JobBar } from "./components/JobBar";
 import { ModelViewer } from "./components/ModelViewer";
 import { Renders } from "./components/Renders";
@@ -19,6 +20,7 @@ const creatingFromHash = () => window.location.hash === "#/new";
 export default function App() {
   const [projectId, setProjectId] = useState<string | null>(projectFromHash);
   const [creating, setCreating] = useState(creatingFromHash);
+  const [about, setAbout] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const { project, error, refresh, setProject } = useProject(projectId);
   const [model, setModel] = useState<Model3D | null>(null);
@@ -113,8 +115,10 @@ export default function App() {
           {projectId && (
             <button className="btn ghost" onClick={() => open(null)}>← All projects</button>
           )}
+          <button className="btn ghost small-btn" onClick={() => setAbout(true)}>About</button>
         </div>
       </header>
+      {about && <About onClose={() => setAbout(false)} />}
 
       {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
       {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} projects={(projects ?? []).filter((p) => p.status === "ready")} />}

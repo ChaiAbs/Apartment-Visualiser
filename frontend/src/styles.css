@@ -246,3 +246,28 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .pulse { color: var(--accent); animation: pulse 2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+
+/* README panel */
+.small-btn { padding: 6px 14px; font-size: 13px; }
+.about-back {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.about {
+  position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  max-width: 1150px; width: 100%; max-height: 90vh; display: flex; flex-direction: column;
+  padding: 22px 26px; gap: 10px;
+}
+.about h2 { margin: 0; font-size: 20px; }
+.about p { margin: 0; max-width: 820px; }
+.about-close {
+  position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted);
+  font-size: 26px; cursor: pointer; line-height: 1;
+}
+.about-close:hover { color: var(--ink); }
+.about-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.about table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.about th, .about td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.about thead th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; }
+.about tbody th { color: var(--accent); white-space: nowrap; font-weight: 600; }
+.about tbody tr:last-child > * { border-bottom: 0; }
