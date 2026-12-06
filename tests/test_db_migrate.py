@@ -3,7 +3,7 @@ import sqlite3
 from app import config, db
 
 
-def test_old_database_loses_video_rows_and_columns():
+def test_old_database_loses_unused_rows_and_columns():
     config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     old = sqlite3.connect(config.DB_PATH)
     old.executescript("""
@@ -20,7 +20,7 @@ def test_old_database_loses_video_rows_and_columns():
     db.init()
     conn = sqlite3.connect(config.DB_PATH)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(renders)")}
-    assert not {"kind", "frame_path", "source_render"} & cols
+    assert not {"kind", "frame_path", "source_render", "structural", "hallucinations", "total", "notes"} & cols
     assert [r[0] for r in conn.execute("SELECT path FROM renders")] == ["a.jpg"]
     # and new renders can be added without a kind
     assert db.add_render("p", 3, "c.jpg") > 0

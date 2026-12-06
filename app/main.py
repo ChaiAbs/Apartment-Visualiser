@@ -118,9 +118,8 @@ def get_project(pid: str, uid: str = Depends(current_user)):
         },
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "url": file_url(pid, r["path"]),
-            "structural": r["structural"], "hallucinations": r["hallucinations"], "total": r["total"],
-            "notes": r["notes"], "is_best": bool(r["is_best"]), "checks": r.get("checks"),
-            "plain_url": file_url(pid, r.get("plain_path")), "flags_url": file_url(pid, r.get("diff_path")),
+            "is_best": bool(r["is_best"]), "checks": r.get("checks"),
+            "plain_url": file_url(pid, r.get("plain_path")),
         } for r in renders],
         "active_job": _job_out(active) if active else None,
         "last_job": _job_out(jobs[0]) if jobs else None,

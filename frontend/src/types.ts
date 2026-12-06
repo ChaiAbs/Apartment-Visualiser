@@ -46,14 +46,9 @@ export interface Render {
   id: number;
   job_id: number;
   url: string;
-  structural: number | null;
-  hallucinations: number | null;
-  total: number | null;
-  notes: string | null;
   is_best: boolean;
   checks: Checks | null;
   plain_url: string | null;
-  flags_url: string | null;
 }
 
 export interface Project {

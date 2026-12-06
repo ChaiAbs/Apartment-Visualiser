@@ -81,11 +81,11 @@ def test_full_flow(fake_ai):
     images = p["renders"]
     assert len(images) == 3
     best = next(r for r in images if r["is_best"])
-    assert best["checks"]["passed"] and best["total"] >= 95 and p["picked_render"] == best["id"]
+    assert best["checks"]["passed"] and best["checks"]["total"] >= 95 and p["picked_render"] == best["id"]
     # the one with the invented wardrobe was caught by the checks
     caught = [r for r in images if not r["checks"]["passed"]]
     assert len(caught) == 1 and "invented" in caught[0]["checks"]["fails"]
-    for key in ("url", "plain_url", "flags_url"):           # with labels, without, and the flagged layer
+    for key in ("url", "plain_url"):                        # with labels and without
         assert c.get(best[key]).status_code == 200
 
     # the user overrules the pick

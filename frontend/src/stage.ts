@@ -31,6 +31,6 @@ export function latestCandidates(p: Project) {
   const lastJob = Math.max(...images.map((r) => r.job_id));
   return images
     .filter((r) => r.job_id === lastJob)
-    .sort((a, b) => Number(b.is_best) - Number(a.is_best) || (b.total ?? 0) - (a.total ?? 0)
-      || (b.hallucinations ?? 0) - (a.hallucinations ?? 0));
+    .sort((a, b) => Number(b.is_best) - Number(a.is_best)
+      || (b.checks?.total ?? 0) - (a.checks?.total ?? 0));
 }

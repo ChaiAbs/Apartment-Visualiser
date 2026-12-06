@@ -134,14 +134,3 @@ def score(aligned: np.ndarray, drawn: np.ndarray, masks: dict, palette: dict,
              + 15 * (1 - min(1, floor_de / 40)) + 15 * brand_kept)
     return {**result, "passed": not fails, "fails": fails, "total": round(total), "changed_mask": changed}
 
-
-def describe(s: dict) -> str:
-    """One plain sentence for the render card."""
-    bits = []
-    bits.append(f"walls {'kept' if s['walls_kept'] >= LIMITS['walls_kept'] else 'changed'} ({s['walls_kept']:.0%})")
-    bits.append("nothing added to empty floor" if s["invented"] <= LIMITS["invented"]
-                else f"{s['invented']:.0%} of empty floor has something added")
-    bits.append(f"floor {'matches' if s['floor_de'] <= LIMITS['floor_de'] else 'differs from'} the finish (ΔE {s['floor_de']:.0f})")
-    bits.append(f"brand colours {'kept' if s['brand_kept'] >= LIMITS['brand_kept'] else 'faded'} ({s['brand_kept']:.0%})")
-    text = "; ".join(bits)
-    return text[0].upper() + text[1:] + "."

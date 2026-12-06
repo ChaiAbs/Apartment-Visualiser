@@ -8,8 +8,8 @@ const job = (stage: Job["stage"], status: Job["status"] = "running"): Job => ({
 
 const render = (id: number, job_id: number, total: number): Render => ({
   id, job_id, url: "",
-  structural: total / 2, hallucinations: total / 2, total, notes: null, is_best: false,
-  checks: null, plain_url: null, flags_url: null,
+  is_best: false, plain_url: null,
+  checks: { walls_kept: 1, invented: 0, floor_de: 0, brand_kept: 1, passed: true, fails: [], total },
 });
 
 const project = (over: Partial<Project> = {}): Project => ({

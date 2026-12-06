@@ -129,19 +129,6 @@ def _style_reference(project: dict) -> tuple[str, Path] | None:
     return (sib["id"], storage.path_in_project(sib["id"], r["path"])) if r else None
 
 
-def _flags_overlay(aligned: np.ndarray, masks: dict, result: dict, size: tuple[int, int]) -> Image.Image:
-    """
-    A see-through layer, the same size as the final image, marking what the checks flagged:
-    red = something added to empty floor, blue = a wall the AI lost. Shown on top in the app,
-    never baked into the image.
-    """
-    dark = (aligned @ np.array([0.2126, 0.7152, 0.0722], np.float32)) < 0.35 * 255
-    layer = np.zeros(aligned.shape[:2] + (4,), np.uint8)
-    layer[masks["walls"] & ~dark] = (40, 110, 255, 200)
-    layer[result["changed_mask"]] = (235, 30, 30, 170)
-    return Image.fromarray(layer, "RGBA").resize(size, Image.NEAREST)
-
-
 def render(job: Job) -> dict:
     pid = job.project_id
     project = db.get_project(pid)
@@ -173,7 +160,7 @@ def render(job: Job) -> dict:
                                      inventory=styleplan.inventory(model))
 
     n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS
-    results = []          # (path, ai_path, (plain_path, flags_path), score)
+    results = []          # (path, ai_path, plain_path, score)
 
     errors: list[str] = []
 
@@ -210,8 +197,8 @@ def render(job: Job) -> dict:
         raw = ask(tag)
         if raw is None:
             return None
-        ai_path, path, plain_path, flags_path = (
-            out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_plain.jpg", "_flags.png"))
+        ai_path, path, plain_path = (
+            out / f"job{job.id}_{tag}{suffix}" for suffix in ("_ai.jpg", ".jpg", "_plain.jpg"))
         ai_path.write_bytes(raw)
         del raw
         with check_lock:
@@ -220,13 +207,12 @@ def render(job: Job) -> dict:
                 aligned, params = checks.align(ai, masks["walls"])
                 result = checks.score(aligned, drawn, masks, palette, drawn_lab)
                 full = checks.align_full(ai, masks["walls"].shape, params)
-                _flags_overlay(aligned, masks, result, full.size).save(flags_path, optimize=True)
                 del aligned
             styleplan.overlay(full, masks, labels=False).save(plain_path, quality=92)
             styleplan.overlay(full, masks).save(path, quality=92)
             del full
             gc.collect()
-        return path, ai_path, (plain_path, flags_path), result
+        return path, ai_path, plain_path, result
 
     try:
         for rnd in range(rounds):
@@ -250,14 +236,12 @@ def render(job: Job) -> dict:
                            f"Last error: {errors[-1] if errors else 'unknown'}")
     best = max(range(len(results)), key=lambda i: (results[i][3]["passed"], results[i][3]["total"]))
     ids = []
-    for i, (path, ai_path, (plain_path, flags_path), sc) in enumerate(results):
+    for i, (path, ai_path, plain_path, sc) in enumerate(results):
         public = {k: v for k, v in sc.items() if k != "changed_mask"}
         ids.append(db.add_render(
             pid, job.id, storage.rel(pid, path),
             ai_path=storage.rel(pid, ai_path), plain_path=storage.rel(pid, plain_path),
-            diff_path=storage.rel(pid, flags_path),
-            structural=round(sc["walls_kept"] * 100), hallucinations=round(sc["invented"] * 100),
-            total=sc["total"], notes=checks.describe(sc), checks=json.dumps(public), is_best=int(i == best)))
+            checks=json.dumps(public), is_best=int(i == best)))
     db.update_project(pid, picked_render=ids[best])
     win = results[best][3]
     met = 4 - len(win["fails"])
