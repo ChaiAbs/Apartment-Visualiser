@@ -16,7 +16,6 @@ import gc
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from dataclasses import dataclass
 
 import fitz
@@ -72,20 +71,13 @@ def prepare(job: Job) -> dict:
         job.progress(15, "No vector walls (scanned plan?) — asking Claude for the room list")
         geometry = specs.geometry_from_image(d / "plan_clean.png")
 
-    project = db.get_project(pid)
-    sibling = db.get_project(project["style_from"]) if project.get("style_from") else None
-    if sibling and sibling.get("specs"):
-        # same development: reuse its style card so every lot looks like the same project
-        job.progress(30, f"Using the style card from “{sibling['name']}” (same development)")
-        brand, finishes = sibling["specs"].get("brand", {}), sibling["specs"].get("finishes", {})
-    else:
-        job.progress(30, "Claude is reading the brand guide and reference photos")
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            brand_f = pool.submit(specs.brand_spec, brand_pdf) if brand_pdf.exists() else None
-            fin_f = pool.submit(specs.finishes_spec, photos) if photos else None
-            brand = brand_f.result() if brand_f else {}
-            job.progress(60, "Brand guide read; Claude is reading the reference photos")
-            finishes = fin_f.result() if fin_f else {}
+    job.progress(30, "Claude is reading the brand guide and reference photos")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        brand_f = pool.submit(specs.brand_spec, brand_pdf) if brand_pdf.exists() else None
+        fin_f = pool.submit(specs.finishes_spec, photos) if photos else None
+        brand = brand_f.result() if brand_f else {}
+        job.progress(60, "Brand guide read; Claude is reading the reference photos")
+        finishes = fin_f.result() if fin_f else {}
 
     all_specs = {"geometry": geometry, "brand": brand, "finishes": finishes}
     if (d / "model.json").exists():
@@ -120,15 +112,6 @@ def _refresh_model(pid: str) -> None:
             (d / "model.json").write_text(json.dumps(floorplan.model_3d(plan)))
 
 
-def _style_reference(project: dict) -> tuple[str, Path] | None:
-    """The chosen render of the project this one takes its style from, if any."""
-    sib = db.get_project(project["style_from"]) if project.get("style_from") else None
-    if not sib or not sib.get("picked_render"):
-        return None
-    r = db.get_render(sib["picked_render"])
-    return (sib["id"], storage.path_in_project(sib["id"], r["path"])) if r else None
-
-
 def render(job: Job) -> dict:
     pid = job.project_id
     project = db.get_project(pid)
@@ -146,17 +129,16 @@ def render(job: Job) -> dict:
     drawn_lab = checks.lab(drawn)
     check_lock = threading.Lock()   # renders arrive in parallel, but are checked one at a time (512 MB servers)
 
-    ref = _style_reference(project)
-    inputs = [d / "plan_styled.png"] + ([ref[1]] if ref else [])
+    inputs = [d / "plan_styled.png"]
     if config.IMAGE_PROVIDER == "google":
         # Google takes the images inside the request
         send = lambda: gemini_image.render(inputs, prompt, job.stop_requested)
     else:
         # NanoBanana's reseller fetches them from links
-        urls = [hosting.url_for(pid, inputs[0])] + ([hosting.url_for(*ref)] if ref else [])
+        urls = [hosting.url_for(pid, inputs[0])]
         send = lambda: nanobanana.render(urls, prompt, job.stop_requested)
     model = json.loads((d / "model.json").read_text())
-    prompt = nanobanana.build_prompt(s.get("finishes", {}), s.get("brand", {}), has_reference=bool(ref),
+    prompt = nanobanana.build_prompt(s.get("finishes", {}), s.get("brand", {}),
                                      inventory=styleplan.inventory(model))
 
     n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS

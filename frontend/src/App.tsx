@@ -74,8 +74,8 @@ export default function App() {
     setCreating(true);
   };
 
-  const upload = async (file: File, name: string, styleFrom: string) => {
-    const { project_id } = await api.upload(file, name, styleFrom);
+  const upload = async (file: File, name: string) => {
+    const { project_id } = await api.upload(file, name);
     open(project_id);
   };
 
@@ -121,7 +121,7 @@ export default function App() {
       {about && <About onClose={() => setAbout(false)} />}
 
       {!projectId && !creating && <Projects projects={projects} onOpen={open} onNew={newProject} />}
-      {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} projects={(projects ?? []).filter((p) => p.status === "ready")} />}
+      {!projectId && creating && <Upload onFile={upload} onCancel={() => open(null)} />}
       {projectId && error && (
         <p className="error pad">
           {error === "Project not found"

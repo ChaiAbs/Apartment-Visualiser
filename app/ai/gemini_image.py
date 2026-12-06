@@ -61,7 +61,7 @@ def output_image(body: dict) -> bytes | None:
 
 
 def render(images: list[Path], prompt: str, should_stop: Callable[[], bool]) -> bytes:
-    """One render: the drawing (and an optional style reference) plus the prompt; returns image bytes."""
+    """One render: the drawing plus the prompt; returns image bytes."""
     images = [Path(p) for p in images]
     payload = {
         "model": _model(),

@@ -30,7 +30,6 @@ CREATE TABLE IF NOT EXISTS projects (
     status        TEXT NOT NULL DEFAULT 'preparing',   -- preparing | ready | failed
     plan_source   TEXT,                                -- vector | raster
     specs         TEXT,                                -- JSON: geometry, finishes, brand
-    style_from    TEXT,                                -- another project in the same development whose style card this one uses
     picked_render INTEGER,
     version       INTEGER NOT NULL DEFAULT 1,          -- optimistic locking
     created_at    REAL NOT NULL
@@ -109,7 +108,7 @@ def init() -> None:
         config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = connect()
         conn.executescript(SCHEMA)
-        for table, col in (("projects", "style_from"), ("renders", "checks"), ("renders", "ai_path"), ("renders", "plain_path")):
+        for table, col in (("renders", "checks"), ("renders", "ai_path"), ("renders", "plain_path")):
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
             if col not in cols:   # databases made before these columns existed
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
@@ -121,6 +120,9 @@ def init() -> None:
         for col in ("kind", "frame_path", "source_render", "structural", "hallucinations", "total", "notes", "diff_path"):
             if col in cols:
                 conn.execute(f"ALTER TABLE renders DROP COLUMN {col}")
+        # copying another project's style was removed
+        if "style_from" in {r[1] for r in conn.execute("PRAGMA table_info(projects)")}:
+            conn.execute("ALTER TABLE projects DROP COLUMN style_from")
         conn.commit()
         conn.close()
         _initialised = True
@@ -149,11 +151,11 @@ def ensure_user(user_id: str | None) -> str:
 
 # ── projects ─────────────────────────────────────────────────────────────────
 
-def create_project(user_id: str, name: str, style_from: str | None = None) -> str:
+def create_project(user_id: str, name: str) -> str:
     pid = uuid.uuid4().hex[:12]
     with tx() as c:
-        c.execute("INSERT INTO projects(id, user_id, name, style_from, created_at) VALUES(?,?,?,?,?)",
-                  (pid, user_id, name, style_from, time.time()))
+        c.execute("INSERT INTO projects(id, user_id, name, created_at) VALUES(?,?,?,?)",
+                  (pid, user_id, name, time.time()))
     return pid
 
 

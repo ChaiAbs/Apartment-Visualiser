@@ -52,7 +52,8 @@ def client():
 
 def upload(c):
     z = make_zip({"Plan 2D.pdf": make_plan_pdf(), "Brand.pdf": make_brand_pdf(), "renders/1.jpg": b"jpg"})
-    return c.post("/api/projects", files={"file": ("Sample_Project.zip", z, "application/zip")})
+    return c.post("/api/projects", files={"file": ("Sample_Project.zip", z, "application/zip")},
+                  data={"name": "Sample Project"})
 
 
 def run_queue():
@@ -118,7 +119,8 @@ def test_second_job_on_same_project_is_rejected(fake_ai):
 
 
 def test_bad_upload():
-    r = client().post("/api/projects", files={"file": ("x.zip", b"not a zip", "application/zip")})
+    r = client().post("/api/projects", files={"file": ("x.zip", b"not a zip", "application/zip")},
+                      data={"name": "Bad zip"})
     assert r.status_code == 400
 
 
@@ -157,6 +159,12 @@ def test_upload_uses_the_given_name():
     assert [p["name"] for p in c.get("/api/projects").json()] == ["Ascent Level 3"]
 
 
+def test_upload_needs_a_name():
+    z = make_zip({"Plan 2D.pdf": make_plan_pdf(), "Brand.pdf": make_brand_pdf()})
+    r = client().post("/api/projects", files={"file": ("x.zip", z, "application/zip")}, data={"name": "   "})
+    assert r.status_code == 400 and "name" in r.json()["detail"]
+
+
 def test_renders_start_by_themselves_after_preparing(fake_ai, monkeypatch):
     from app import config
     monkeypatch.setattr(config, "AUTO_RENDER", True)
@@ -193,36 +201,6 @@ def test_no_pass_means_another_round(fake_ai, monkeypatch):
     assert len(images) == 2 and len(fake_ai.calls) == 2
     best = next(r for r in images if r["is_best"])
     assert best["checks"]["passed"]
-
-
-def test_lot_in_same_development_reuses_the_style_card(fake_ai, monkeypatch):
-    from app.ai import specs
-    c = client()
-    first = upload(c).json()["project_id"]
-    run_queue()
-    c.post(f"/api/projects/{first}/jobs", json={"stage": "render"})
-    run_queue()
-
-    calls = []
-    monkeypatch.setattr(specs, "brand_spec", lambda p: calls.append("brand") or {})
-    z = make_zip({"Plan 2D.pdf": make_plan_pdf(), "Brand.pdf": make_brand_pdf()})
-    second = c.post("/api/projects", files={"file": ("Lot 2.zip", z, "application/zip")},
-                    data={"style_from": first}).json()["project_id"]
-    run_queue()
-    p2 = c.get(f"/api/projects/{second}").json()
-    assert calls == []                                            # Claude wasn't asked again
-    assert p2["specs"]["brand"] == c.get(f"/api/projects/{first}").json()["specs"]["brand"]
-    assert p2["style_from"]["id"] == first
-
-    fake_ai.calls.clear()
-    c.post(f"/api/projects/{second}/jobs", json={"stage": "render"})
-    run_queue()
-    urls, prompt = fake_ai.calls[0]
-    assert len(urls) == 2 and "same development" in prompt       # the first lot's chosen render is the style reference
-    # someone else's project can't be used as a style source
-    other = TestClient(app).post("/api/projects", files={"file": ("x.zip", z, "application/zip")},
-                                 data={"style_from": first})
-    assert other.status_code == 400
 
 
 def _render_with(c, fake_ai, refuse):

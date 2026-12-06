@@ -59,7 +59,6 @@ export interface Project {
   plan_source: "vector" | "raster" | null;
   specs: Specs;
   picked_render: number | null;
-  style_from: { id: string; name: string } | null;
   files: {
     plan: string | null;
     plan_clean: string | null;

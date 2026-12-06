@@ -18,7 +18,7 @@ class Stopped(Exception):
     pass
 
 
-def build_prompt(finishes: dict, brand: dict, has_reference: bool, inventory: str = "") -> str:
+def build_prompt(finishes: dict, brand: dict, inventory: str = "") -> str:
     """
     The input is a flat drawing with every wall and piece of furniture already placed,
     so the model is only asked to change how things look, never where they are.
@@ -41,10 +41,6 @@ def build_prompt(finishes: dict, brand: dict, has_reference: bool, inventory: st
         f"Soft furnishings keep the colours drawn, which are the brand palette: {colours}. "
         f"Mood: {brand.get('mood', '')}."
     )
-    if has_reference:
-        prompt += (" The second image is an approved render of another apartment in the same development: "
-                   "match its materials, colours, lighting and styling exactly, but take every shape and "
-                   "position from the first image only.")
     return prompt
 
 

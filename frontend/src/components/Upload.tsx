@@ -1,26 +1,28 @@
 import { useRef, useState } from "react";
-import type { ProjectSummary } from "../types";
 
 interface Props {
-  onFile: (file: File, name: string, styleFrom: string) => Promise<void>;
+  onFile: (file: File, name: string) => Promise<void>;
   onCancel: () => void;
-  projects: ProjectSummary[];
 }
 
-export function Upload({ onFile, onCancel, projects }: Props) {
+export function Upload({ onFile, onCancel }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
-  const [styleFrom, setStyleFrom] = useState("");
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const send = async (file?: File) => {
     if (!file) return;
+    if (!name.trim()) {
+      nameBox.current?.focus();
+      return;
+    }
     setSending(true);
     setError(null);
     try {
-      await onFile(file, name, styleFrom);
+      await onFile(file, name);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -37,34 +39,19 @@ export function Upload({ onFile, onCancel, projects }: Props) {
         Furniture is placed by code, and photo-real renders start by themselves once the plan is read.
       </p>
       <label className="field">
-        <span>Project name</span>
+        <span>Project name *</span>
         <input
+          ref={nameBox}
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Ascent – Level 3, Apt 301 (optional, uses the zip name if empty)"
+          onChange={(e) => { setName(e.target.value); setError(null); }}
+          placeholder="e.g. Ascent – Level 3, Apt 301"
           maxLength={80}
+          required
         />
       </label>
-      {projects.length > 0 && (
-        <label className="field">
-          <span>Same development as</span>
-          <select value={styleFrom} onChange={(e) => setStyleFrom(e.target.value)}>
-            <option value="">A new development (read its brand guide and photos)</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          {styleFrom && (
-            <span className="style-card">
-              This lot reuses that project's style card (brand colours and finishes), and its chosen
-              render is shown to NanoBanana as the style to match, so lots in one development look alike.
-            </span>
-          )}
-        </label>
-      )}
       <div
-        className={`drop ${over ? "over" : ""}`}
-        onClick={() => input.current?.click()}
+        className={`drop ${over ? "over" : ""} ${name.trim() ? "" : "locked"}`}
+        onClick={() => (name.trim() ? input.current?.click() : nameBox.current?.focus())}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
