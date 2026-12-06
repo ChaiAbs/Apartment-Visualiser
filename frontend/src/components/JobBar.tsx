@@ -45,7 +45,7 @@ export function JobBar({ job, last, modelReady, onStop }: Props) {
           const start = i === 0 ? 0 : SECTIONS[i - 1].end;
           return (
             <span key={s.key} style={{ width: `${s.end - start}%` }} className={i < at ? "done" : i === at ? "on" : ""}>
-              {s.label}{i < at ? " ✓" : ""}
+              <b className="step-no">{String(i + 1).padStart(2, "0")}/</b> {s.label}{i < at ? " ✓" : ""}
             </span>
           );
         })}
