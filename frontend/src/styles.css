@@ -266,7 +266,7 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 }
 .about-close:hover { color: var(--ink); }
 .about-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
-.about table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.about table { border-collapse: collapse; width: 100%; min-width: 900px; font-size: 13px; }
 .about th, .about td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .about thead th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; }
 .about tbody th { color: var(--accent); white-space: nowrap; font-weight: 600; }
