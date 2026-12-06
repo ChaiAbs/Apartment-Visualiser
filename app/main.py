@@ -96,12 +96,15 @@ def get_project(pid: str, uid: str = Depends(current_user)):
     d = storage.project_dir(pid)
     jobs = db.project_jobs(pid)
     renders = db.project_renders(pid)
-    active = next((j for j in jobs if j["status"] in db.ACTIVE), None)
+    # the running job if there is one, else the next queued one
+    active = (next((j for j in jobs if j["status"] == "running"), None)
+              or next((j for j in reversed(jobs) if j["status"] == "queued"), None))
     photos = sorted((d / "input" / "photos").glob("*"))
     return {
         "id": pid, "name": p["name"], "status": p["status"], "version": p["version"],
         "plan_source": p["plan_source"], "specs": p["specs"] or {},
         "picked_render": p["picked_render"],
+        "regenerations_left": _regenerations_left(pid),
         "files": {
             "plan": file_url(pid, "plan.png") if (d / "plan.png").exists() else None,
             "plan_clean": file_url(pid, "plan_clean.png") if (d / "plan_clean.png").exists() else None,
@@ -114,6 +117,9 @@ def get_project(pid: str, uid: str = Depends(current_user)):
             "plain_url": file_url(pid, r.get("plain_path")),
         } for r in renders],
         "active_job": _job_out(active) if active else None,
+        # renders being remade or waiting their turn
+        "regenerating": [{"render_id": j["target_render"], "status": j["status"]}
+                         for j in jobs if j["stage"] == "regenerate" and j["status"] in db.ACTIVE],
         "last_job": _job_out(jobs[0]) if jobs else None,
     }
 
@@ -137,16 +143,34 @@ def get_model(pid: str, uid: str = Depends(current_user)):
 
 class NewJob(BaseModel):
     stage: str
+    render_id: int | None = None     # regenerate: which render to remake
+
+
+def _regenerations_left(pid: str) -> dict[int, int]:
+    """Remakes left for each of the project's renders."""
+    used = db.regenerations_used(pid)
+    return {r["id"]: max(0, config.REGENERATIONS - used.get(r["id"], 0)) for r in db.project_renders(pid)}
 
 
 @app.post("/api/projects/{pid}/jobs", status_code=201)
 def create_job(pid: str, body: NewJob, uid: str = Depends(current_user)):
     p = own_project(pid, uid)
-    if body.stage != "render":
-        raise HTTPException(400, "stage must be 'render'")
+    if body.stage not in ("render", "regenerate"):
+        raise HTTPException(400, "stage must be 'render' or 'regenerate'")
     if p["status"] != "ready":
         raise HTTPException(409, "The project is still being prepared")
-    job_id = db.create_job(pid, uid, body.stage)
+    target = None
+    if body.stage == "render" and db.project_renders(pid):
+        # one batch of 3 per project; single renders can be remade with "regenerate"
+        raise HTTPException(409, "This project already has its renders")
+    if body.stage == "regenerate":
+        r = db.get_render(body.render_id) if body.render_id else None
+        if not r or r["project_id"] != pid:
+            raise HTTPException(404, "Render not found")
+        if _regenerations_left(pid).get(r["id"], 0) == 0:
+            raise HTTPException(409, "Max attempts reached for this render. Create a new project to try again.")
+        target = r["id"]
+    job_id = db.create_job(pid, uid, body.stage, target)
     if job_id is None:
         raise HTTPException(409, "This project already has a job running")
     return _job_out(db.get_job(job_id))
@@ -206,7 +230,8 @@ def get_file(pid: str, rel_path: str, request: Request, exp: int | None = None, 
 
 def _job_out(j: dict) -> dict:
     return {k: j[k] for k in ("id", "project_id", "stage", "status", "progress", "message",
-                              "error", "result", "attempts", "created_at", "started_at", "finished_at")} | {
+                              "error", "result", "attempts", "created_at", "started_at", "finished_at",
+                              "target_render")} | {
         "log": [line for line in (j.get("log") or "").splitlines() if line][-12:]}
 
 

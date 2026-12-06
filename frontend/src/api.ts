@@ -38,8 +38,8 @@ export const api = {
     form.append("name", name);
     return request<{ project_id: string; job_id: number }>("/api/projects", { method: "POST", body: form });
   },
-  startJob: (projectId: string, stage: "render") =>
-    request<Job>(`/api/projects/${projectId}/jobs`, json({ stage })),
+  startJob: (projectId: string, stage: "render" | "regenerate", renderId?: number) =>
+    request<Job>(`/api/projects/${projectId}/jobs`, json({ stage, render_id: renderId ?? null })),
   stopJob: (jobId: number) => request<Job>(`/api/jobs/${jobId}/stop`, { method: "POST" }),
   pick: (projectId: string, renderId: number, version: number) =>
     request<{ picked_render: number; version: number }>(

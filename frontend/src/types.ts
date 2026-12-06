@@ -1,7 +1,7 @@
 // Shapes returned by the FastAPI backend.
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "stopped";
-export type StageName = "prepare" | "render";
+export type StageName = "prepare" | "render" | "regenerate";
 
 export interface Job {
   id: number;
@@ -12,6 +12,7 @@ export interface Job {
   message: string;
   error: string | null;
   log: string[];
+  target_render?: number | null;
 }
 
 export interface Colour {
@@ -59,6 +60,8 @@ export interface Project {
   plan_source: "vector" | "raster" | null;
   specs: Specs;
   picked_render: number | null;
+  regenerations_left: Record<string, number>;      // remakes left, per render id
+  regenerating: { render_id: number; status: "queued" | "running" }[];
   files: {
     plan: string | null;
     plan_clean: string | null;

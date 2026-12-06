@@ -79,11 +79,11 @@ export default function App() {
     open(project_id);
   };
 
-  const start = async (kind: "render") => {
+  const start = async (kind: "render" | "regenerate", renderId?: number) => {
     if (!project) return;
     setNotice(null);
     try {
-      await api.startJob(project.id, kind);
+      await api.startJob(project.id, kind, renderId);
       await refresh();
     } catch (e) {
       setNotice((e as Error).message);
@@ -113,7 +113,7 @@ export default function App() {
         </div>
         <div className="actions">
           {projectId && (
-            <button className="btn ghost" onClick={() => open(null)}>← All projects</button>
+            <button className="btn ghost small-btn" onClick={() => open(null)}>← All projects</button>
           )}
           <button className="btn ghost small-btn" onClick={() => setAbout(true)}>About</button>
         </div>
@@ -150,8 +150,8 @@ export default function App() {
             <nav className="tabs">
               {([
                 ["model", "3D model"],
-                ["renders", stage === "rendering" || stage === "preparing" ? "Renders…"
-                  : candidates.length ? `Renders (${candidates.length})` : "Renders"],
+                ["renders", stage === "rendering" || stage === "preparing" ? "AI renders…"
+                  : candidates.length ? `AI renders (${candidates.length})` : "AI renders"],
               ] as [Tab, string][]).map(([key, text]) => (
                 <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
                   {text}
@@ -168,11 +168,15 @@ export default function App() {
                     : "No 3D model yet."} />)}
 
               {tab === "renders" && (candidates.length && stage !== "rendering"
-                ? <Renders candidates={candidates} pickedId={project.picked_render} locked={working}
-                    onPick={pick} onRetry={() => start("render")} onOpen={setLightbox} />
+                ? <Renders candidates={candidates} pickedId={project.picked_render}
+                    locked={stage === "preparing"}
+                    onPick={pick} onOpen={setLightbox}
+                    regenerating={project.regenerating}
+                    regenerationsLeft={project.regenerations_left}
+                    onRegenerate={(id) => start("regenerate", id)} />
                 : stage === "rendering" || stage === "preparing"
                   ? <Empty working text={stage === "preparing"
-                      ? "Renders start once the 3D model is ready…"
+                      ? "AI renders start once the 3D model is ready…"
                       : "Making 3 renders…"} />
                   : project.plan_source === "raster"
                     ? <Empty text="This plan is a scan, so renders can't be checked against its walls." />

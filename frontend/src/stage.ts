@@ -10,6 +10,7 @@ export type Stage =
   | "prepare_failed"
   | "ready"
   | "rendering"
+  | "regenerating"
   | "renders_ready";
 
 export function stageOf(p: Project | null): Stage {
@@ -18,11 +19,12 @@ export function stageOf(p: Project | null): Stage {
   const active = p.active_job?.stage;
   if (p.status === "preparing" || active === "prepare") return "preparing";
   if (active === "render") return "rendering";
+  if (active === "regenerate") return "regenerating";
   if (p.renders.length) return "renders_ready";
   return "ready";
 }
 
-export const busy = (s: Stage) => s === "preparing" || s === "rendering";
+export const busy = (s: Stage) => s === "preparing" || s === "rendering" || s === "regenerating";
 
 /** The latest batch of render candidates (one render job), best first. */
 export function latestCandidates(p: Project) {

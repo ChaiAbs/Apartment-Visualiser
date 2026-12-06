@@ -14,7 +14,7 @@ const render = (id: number, job_id: number, total: number): Render => ({
 
 const project = (over: Partial<Project> = {}): Project => ({
   id: "p", name: "Test", status: "ready", version: 1, plan_source: "vector", specs: {},
-  picked_render: null,
+  picked_render: null, regenerations_left: {}, regenerating: [],
   files: { plan: null, plan_clean: null, model: null, photos: [] },
   renders: [], active_job: null, last_job: null, ...over,
 });
@@ -27,6 +27,7 @@ describe("stageOf", () => {
     expect(stageOf(project({ active_job: job("render") }))).toBe("rendering");
     expect(stageOf(project({ renders: [render(1, 2, 18)] }))).toBe("renders_ready");
     expect(stageOf(project({ status: "failed" }))).toBe("prepare_failed");
+    expect(stageOf(project({ renders: [render(1, 2, 18)], active_job: job("regenerate") }))).toBe("regenerating");
   });
 });
 

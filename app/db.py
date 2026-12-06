@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id      TEXT NOT NULL REFERENCES projects(id),
     user_id         TEXT NOT NULL,
-    stage           TEXT NOT NULL,                     -- prepare | render
+    stage           TEXT NOT NULL,                     -- prepare | render | regenerate
+    target_render   INTEGER,                           -- regenerate: the render being replaced
     status          TEXT NOT NULL DEFAULT 'queued',    -- queued | running | done | failed | stopped
     progress        INTEGER NOT NULL DEFAULT 0,
     message         TEXT NOT NULL DEFAULT '',
@@ -120,6 +121,8 @@ def init() -> None:
         for col in ("kind", "frame_path", "source_render", "structural", "hallucinations", "total", "notes", "diff_path"):
             if col in cols:
                 conn.execute(f"ALTER TABLE renders DROP COLUMN {col}")
+        if "target_render" not in {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}:
+            conn.execute("ALTER TABLE jobs ADD COLUMN target_render INTEGER")
         # copying another project's style was removed
         if "style_from" in {r[1] for r in conn.execute("PRAGMA table_info(projects)")}:
             conn.execute("ALTER TABLE projects DROP COLUMN style_from")
@@ -201,17 +204,27 @@ def pick_render(pid: str, render_id: int, expected_version: int) -> bool:
 ACTIVE = ("queued", "running")
 
 
-def create_job(pid: str, user_id: str, stage: str) -> int | None:
-    """Queue a job. None if this project already has one queued or running."""
+def create_job(pid: str, user_id: str, stage: str, target_render: int | None = None) -> int | None:
+    """
+    Queue a job. None if it clashes with one already queued or running:
+    prepare and render need the project to themselves; regenerates can queue up behind
+    each other (one per render), and the worker runs a project's jobs one at a time.
+    """
     with tx(immediate=True) as c:
-        busy = c.execute(
-            "SELECT 1 FROM jobs WHERE project_id=? AND status IN ('queued','running')", (pid,)
-        ).fetchone()
+        if stage == "regenerate":
+            busy = c.execute(
+                "SELECT 1 FROM jobs WHERE project_id=? AND status IN ('queued','running') "
+                "AND (stage != 'regenerate' OR target_render=?)", (pid, target_render)
+            ).fetchone()
+        else:
+            busy = c.execute(
+                "SELECT 1 FROM jobs WHERE project_id=? AND status IN ('queued','running')", (pid,)
+            ).fetchone()
         if busy:
             return None
         cur = c.execute(
-            "INSERT INTO jobs(project_id, user_id, stage, created_at) VALUES(?,?,?,?)",
-            (pid, user_id, stage, time.time()),
+            "INSERT INTO jobs(project_id, user_id, stage, target_render, created_at) VALUES(?,?,?,?,?)",
+            (pid, user_id, stage, target_render, time.time()),
         )
         return cur.lastrowid
 
@@ -243,8 +256,11 @@ def claim_job(worker: str) -> dict | None:
     """
     now = time.time()
     with tx(immediate=True) as c:
+        # skip projects that already have a job running: their jobs share files, so they go in turn
         r = c.execute(
-            "SELECT id FROM jobs WHERE status='queued' ORDER BY created_at, id LIMIT 1"
+            "SELECT id FROM jobs j WHERE status='queued' AND NOT EXISTS ("
+            "  SELECT 1 FROM jobs r WHERE r.project_id=j.project_id AND r.status='running') "
+            "ORDER BY created_at, id LIMIT 1"
         ).fetchone()
         if not r:
             return None
@@ -341,6 +357,21 @@ def project_renders(pid: str) -> list[dict]:
     with tx() as c:
         return [row(r) for r in c.execute(
             "SELECT * FROM renders WHERE project_id=? ORDER BY id DESC", (pid,))]
+
+
+def replace_render(render_id: int, path: str, **fields) -> None:
+    """Swap a render's images and checks in place: same id, same batch, same spot on screen."""
+    cols = ", ".join(f"{k}=?" for k in ("path", *fields))
+    with tx() as c:
+        c.execute(f"UPDATE renders SET {cols} WHERE id=?", (path, *fields.values(), render_id))
+
+
+def regenerations_used(pid: str) -> dict[int, int]:
+    """How many times each render has been remade, or is queued to be."""
+    with tx() as c:
+        return {r[0]: r[1] for r in c.execute(
+            "SELECT target_render, COUNT(*) FROM jobs WHERE project_id=? AND stage='regenerate' "
+            "AND status IN ('queued','running','done') GROUP BY target_render", (pid,))}
 
 
 def get_render(render_id: int) -> dict | None:

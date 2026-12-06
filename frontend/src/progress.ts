@@ -16,19 +16,19 @@ export type Phase = "plan" | "style" | "renders";
 export function sectionOf(phase: Phase): number {
   return phase === "renders" ? 1 : 0;
 }
-export type Stage = "prepare" | "render";
+export type Stage = "prepare" | "render" | "regenerate";
 
 const MODEL_DONE_AT = 20;   // the prepare job reports 20 once the plan has been read
 
 export function phaseOf(stage: Stage, modelReady: boolean): Phase {
-  if (stage === "render") return "renders";
+  if (stage === "render" || stage === "regenerate") return "renders";
   return modelReady ? "style" : "plan";
 }
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 export function overall(stage: Stage, pct: number, modelReady: boolean): number {
-  if (stage === "render") return 40 + clamp(pct / 100) * 60;
+  if (stage === "render" || stage === "regenerate") return 40 + clamp(pct / 100) * 60;
   if (!modelReady) return clamp(pct / MODEL_DONE_AT) * 15;
   return 15 + clamp((pct - MODEL_DONE_AT) / (100 - MODEL_DONE_AT)) * 25;
 }

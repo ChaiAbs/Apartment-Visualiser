@@ -141,7 +141,8 @@ def render(job: Job) -> dict:
     prompt = nanobanana.build_prompt(s.get("finishes", {}), s.get("brand", {}),
                                      inventory=styleplan.inventory(model))
 
-    n, rounds = config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS
+    target = db.get_job(job.id).get("target_render")       # set when remaking one render
+    n, rounds = (1, 1) if target else (config.RENDER_CANDIDATES, config.RENDER_MAX_ROUNDS)
     results = []          # (path, ai_path, plain_path, score)
 
     errors: list[str] = []
@@ -167,7 +168,8 @@ def render(job: Job) -> dict:
         with tick_lock:
             state["done"] += 1
             pct = state["base"] + state["span"] * state["done"] // n
-            job.progress(pct, f"{state['done']} of {n} renders back and checked")
+            job.progress(pct, "New render back and checked" if target
+                         else f"{state['done']} of {n} renders back and checked")
 
     def one(tag: str):
         try:
@@ -200,7 +202,8 @@ def render(job: Job) -> dict:
         for rnd in range(rounds):
             label = "" if rnd == 0 else " (another round: none passed yet)"
             state.update(base=10 + 70 * rnd // rounds, span=70 // rounds, done=0)
-            job.progress(state["base"], f"NanoBanana is restyling {n} versions in parallel{label}")
+            job.progress(state["base"], "Remaking this render" if target
+                         else f"NanoBanana is restyling {n} versions in parallel{label}")
             with ThreadPoolExecutor(max_workers=n) as pool:
                 batch = [r for r in pool.map(one, [f"{rnd + 1}_{i}" for i in range(1, n + 1)]) if r]
             results += batch
@@ -216,6 +219,14 @@ def render(job: Job) -> dict:
     if not results:
         raise RuntimeError(f"NanoBanana didn't return any image ({config.RENDER_TRIES} tries each). "
                            f"Last error: {errors[-1] if errors else 'unknown'}")
+    if target:
+        path, ai_path, plain_path, sc = results[0]
+        public = {k: v for k, v in sc.items() if k != "changed_mask"}
+        db.replace_render(target, storage.rel(pid, path), ai_path=storage.rel(pid, ai_path),
+                          plain_path=storage.rel(pid, plain_path), checks=json.dumps(public))
+        job.progress(97, "Render remade")
+        return {"renders": [target], "best": target, "passed": int(sc["passed"])}
+
     best = max(range(len(results)), key=lambda i: (results[i][3]["passed"], results[i][3]["total"]))
     ids = []
     for i, (path, ai_path, plain_path, sc) in enumerate(results):
@@ -231,4 +242,4 @@ def render(job: Job) -> dict:
     return {"renders": ids, "best": ids[best], "passed": sum(r[3]["passed"] for r in results)}
 
 
-STAGES = {"prepare": prepare, "render": render}
+STAGES = {"prepare": prepare, "render": render, "regenerate": render}

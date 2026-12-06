@@ -279,3 +279,67 @@ def test_google_reply_is_read_from_the_model_output_step():
                                                            {"type": "image", "data": base64.b64encode(b"IMG").decode()}]}]}
     assert gemini_image.output_image(body) == b"IMG"
     assert gemini_image.output_image({"steps": []}) is None
+
+
+def test_regenerate_remakes_only_the_chosen_render(fake_ai):
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"})
+    run_queue()
+    before = c.get(f"/api/projects/{pid}").json()
+    assert set(before["regenerations_left"].values()) == {2}           # 2 remakes for each render
+    target = before["renders"][1]
+    # a second batch of 3 isn't allowed: only single renders can be remade
+    assert c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"}).status_code == 409
+
+    fake_ai.calls.clear()
+    for left in (1, 0):
+        r = c.post(f"/api/projects/{pid}/jobs", json={"stage": "regenerate", "render_id": target["id"]})
+        assert r.status_code == 201
+        run_queue()
+        assert c.get(f"/api/jobs/{r.json()['id']}").json()["status"] == "done"
+        assert c.get(f"/api/projects/{pid}").json()["regenerations_left"][str(target["id"])] == left
+    assert len(fake_ai.calls) == 2                                   # one image per regenerate, not three
+
+    after = c.get(f"/api/projects/{pid}").json()
+    assert [r["id"] for r in after["renders"]] == [r["id"] for r in before["renders"]]   # same three renders
+    new = next(r for r in after["renders"] if r["id"] == target["id"])
+    assert new["url"] != target["url"]                               # with a new image
+    others = [r["url"] for r in after["renders"] if r["id"] != target["id"]]
+    assert others == [r["url"] for r in before["renders"] if r["id"] != target["id"]]  # the others untouched
+
+    r = c.post(f"/api/projects/{pid}/jobs", json={"stage": "regenerate", "render_id": target["id"]})
+    assert r.status_code == 409 and "Max attempts" in r.json()["detail"]
+    # the other renders still have their own 2
+    left = c.get(f"/api/projects/{pid}").json()["regenerations_left"]
+    assert sorted(left.values()) == [0, 2, 2]
+
+
+def test_regenerates_queue_up_and_run_in_turn(fake_ai):
+    from app import db
+    c = client()
+    pid = upload(c).json()["project_id"]
+    run_queue()
+    c.post(f"/api/projects/{pid}/jobs", json={"stage": "render"})
+    run_queue()
+    a, b = [r["id"] for r in c.get(f"/api/projects/{pid}").json()["renders"]][:2]
+
+    ja = c.post(f"/api/projects/{pid}/jobs", json={"stage": "regenerate", "render_id": a})
+    jb = c.post(f"/api/projects/{pid}/jobs", json={"stage": "regenerate", "render_id": b})
+    assert ja.status_code == jb.status_code == 201                    # both queued
+    again = c.post(f"/api/projects/{pid}/jobs", json={"stage": "regenerate", "render_id": a})
+    assert again.status_code == 409                                    # but not the same render twice
+    p = c.get(f"/api/projects/{pid}").json()
+    assert {r["render_id"] for r in p["regenerating"]} == {a, b}
+    assert p["regenerations_left"][str(a)] == 1                        # queued ones count
+
+    # one at a time per project: while the first runs, the second isn't handed out
+    first = db.claim_job("w1")
+    assert first["id"] == ja.json()["id"] and db.claim_job("w2") is None
+    with db.tx() as conn:                                              # hand it back and let the queue run
+        conn.execute("UPDATE jobs SET status='queued' WHERE id=?", (first["id"],))
+    run_queue()
+    for j in (ja, jb):
+        assert c.get(f"/api/jobs/{j.json()['id']}").json()["status"] == "done"
+    assert c.get(f"/api/projects/{pid}").json()["regenerating"] == []
