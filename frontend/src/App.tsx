@@ -130,15 +130,23 @@ export default function App() {
         </p>
       )}
 
+      {projectId && !project && !error && (
+        <div className="opening">
+          <span className="spinner" />
+          <p className="pulse">Opening the project…</p>
+        </div>
+      )}
+
       {project && (
         <>
         <h2 className="project-title">{project.name}</h2>
         <div className="workspace">
           <Sidebar project={project} onOpen={setLightbox} />
           <main>
+            {/* remaking one render is shown on its button and thumbnail, not with the big progress bar */}
             <JobBar
-              job={project.active_job}
-              last={project.last_job}
+              job={project.active_job?.stage === "regenerate" ? null : project.active_job}
+              last={project.last_job?.stage === "regenerate" ? null : project.last_job}
               modelReady={!!project.files.model}
               onStop={() => project.active_job && api.stopJob(project.active_job.id).then(refresh)}
             />
@@ -172,6 +180,8 @@ export default function App() {
                     locked={stage === "preparing"}
                     onPick={pick} onOpen={setLightbox}
                     regenerating={project.regenerating}
+                    regenFailed={project.last_job?.stage === "regenerate" && project.last_job.status === "failed"
+                      ? project.last_job.target_render ?? null : null}
                     regenerationsLeft={project.regenerations_left}
                     onRegenerate={(id) => start("regenerate", id)} />
                 : stage === "rendering" || stage === "preparing"

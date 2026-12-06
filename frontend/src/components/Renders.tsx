@@ -10,6 +10,7 @@ interface Props {
   onPick: (id: number) => void;
   regenerating: { render_id: number; status: "queued" | "running" }[];
   regenerationsLeft: Record<string, number>;
+  regenFailed: number | null;          // the render whose last remake failed, if any
   onRegenerate: (id: number) => void;
   onOpen: (url: string) => void;
 }
@@ -19,7 +20,7 @@ interface Props {
  * below as thumbnails: click one to make it the selected render. The checks still run behind
  * the scenes to choose which one is shown first, but nothing about them is on screen.
  */
-export function Renders({ candidates, pickedId, locked, onPick, regenerating, regenerationsLeft, onRegenerate, onOpen }: Props) {
+export function Renders({ candidates, pickedId, locked, onPick, regenerating, regenerationsLeft, regenFailed, onRegenerate, onOpen }: Props) {
   const [labels, setLabels] = useState(true);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   if (!candidates.length) return <p className="muted">No renders yet.</p>;
@@ -35,13 +36,8 @@ export function Renders({ candidates, pickedId, locked, onPick, regenerating, re
       <div className="hero">
         {/* both versions (with and without labels) load together, so the switch is instant;
             a spinner holds the space until the shown one has arrived, then it fades in */}
-        <div className={`hero-image ${loaded[src] ? "loaded" : ""}`} onClick={() => onOpen(src)}>
-          {(!loaded[src] || busyHere) && <span className="spinner" />}
-          {busyHere && (
-            <span className="remaking pulse">
-              {busyHere === "running" ? "Remaking this render…" : "Queued: remaking after the one before it…"}
-            </span>
-          )}
+        <div className={`hero-image ${loaded[src] ? "loaded" : ""} ${busyHere ? "dim" : ""}`} onClick={() => onOpen(src)}>
+          {!loaded[src] && <span className="spinner" />}
           {[selected.url, selected.plain_url].filter((s): s is string => !!s).map((s) => (
             <img key={s} src={s} alt={s === src ? "Selected render" : ""} className={s === src ? "cur" : "alt"}
               onLoad={() => setLoaded((l) => ({ ...l, [s]: true }))}
@@ -55,11 +51,12 @@ export function Renders({ candidates, pickedId, locked, onPick, regenerating, re
           <a className="btn" href={src} download={`render-${selected.id}${labels ? "" : "-no-labels"}.jpg`}>
             Download
           </a>
-          <button className="btn ghost" disabled={locked || !!busyHere || left === 0}
+          <button className={`btn ghost ${busyHere ? "busy" : ""}`} disabled={locked || !!busyHere || left === 0}
             onClick={() => onRegenerate(selected.id)}>
-            {busyHere === "queued" ? "Queued" : busyHere ? "Regenerating…" : "Regenerate"}
+            {busyHere ? <span className="spinner btn-spinner" aria-label="Regenerating" /> : "Regenerate"}
           </button>
           <span className="regen-note">
+            {regenFailed === selected.id && !busyHere && <span className="error">The last remake didn't come back. Try again. </span>}
             {left > 0
               ? `Remakes only this render · ${left} left`
               : "Max attempts reached for this render. Create a new project to try again."}
@@ -72,17 +69,12 @@ export function Renders({ candidates, pickedId, locked, onPick, regenerating, re
           {candidates.map((r, i) => (
             <button
               key={r.id}
-              className={`thumb ${r.id === selected.id ? "on" : ""}`}
+              className={`thumb ${r.id === selected.id ? "on" : ""} ${remaking(r.id) ? "dim" : ""}`}
               disabled={locked}
               onClick={() => r.id !== selected.id && onPick(r.id)}
               title="Show this one"
             >
               <LoadingImg className="thumb-img" src={r.plain_url ?? r.url} alt={`Render ${i + 1}`} />
-              {remaking(r.id) && (
-                <span className={`thumb-busy ${remaking(r.id)}`} title={remaking(r.id) === "running" ? "Remaking" : "Queued"}>
-                  <span className="spinner" />
-                </span>
-              )}
             </button>
           ))}
         </div>
