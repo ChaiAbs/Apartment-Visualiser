@@ -158,8 +158,7 @@ export default function App() {
             <nav className="tabs">
               {([
                 ["model", "3D model"],
-                ["renders", stage === "rendering" || stage === "preparing" ? "AI renders…"
-                  : candidates.length ? `AI renders (${candidates.length})` : "AI renders"],
+                ["renders", "AI renders"],
               ] as [Tab, string][]).map(([key, text]) => (
                 <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
                   {text}
