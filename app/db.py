@@ -177,6 +177,12 @@ def list_projects(user_id: str) -> list[dict]:
         return [row(r) for r in rows]
 
 
+def delete_project(pid: str) -> None:
+    """Only for an upload that was refused: it has no jobs or renders yet."""
+    with tx() as c:
+        c.execute("DELETE FROM projects WHERE id=?", (pid,))
+
+
 def update_project(pid: str, **fields) -> None:
     if "specs" in fields and not isinstance(fields["specs"], str):
         fields["specs"] = json.dumps(fields["specs"])

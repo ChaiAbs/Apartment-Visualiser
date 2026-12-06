@@ -9,6 +9,7 @@ so two people never see or stop each other's jobs.
 from __future__ import annotations
 
 import json
+import shutil
 import logging
 import threading
 from contextlib import asynccontextmanager
@@ -84,7 +85,9 @@ async def create_project(file: UploadFile = File(...), name: str = Form(""),
     try:
         found = ingest.unpack(pid, data)
     except ingest.UploadError as e:
-        db.update_project(pid, status="failed")
+        # a refused upload leaves nothing behind, so it doesn't show up as a dead project
+        db.delete_project(pid)
+        shutil.rmtree(storage.project_dir(pid), ignore_errors=True)
         raise HTTPException(400, str(e))
     job_id = db.create_job(pid, uid, "prepare")
     return {"project_id": pid, "job_id": job_id, "found": found}
@@ -110,6 +113,7 @@ def get_project(pid: str, uid: str = Depends(current_user)):
             "plan_clean": file_url(pid, "plan_clean.png") if (d / "plan_clean.png").exists() else None,
             "model": f"/api/projects/{pid}/model" if (d / "model.json").exists() else None,
             "photos": [file_url(pid, storage.rel(pid, ph)) for ph in photos],
+            "brand_guide": (d / "input" / "brand.pdf").exists(),
         },
         "renders": [{
             "id": r["id"], "job_id": r["job_id"], "url": file_url(pid, r["path"]),

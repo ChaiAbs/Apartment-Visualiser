@@ -17,14 +17,21 @@ export function Sidebar({ project, onOpen }: { project: Project; onOpen: (url: s
         ) : <div className="placeholder"><span className="spinner small" /></div>}
       </section>
 
-      {project.files.photos.length > 0 && (
-        <section>
-          <h3>Reference photos</h3>
+      <section>
+        <h3>Reference photos</h3>
+        {project.files.photos.length > 0 ? (
           <div className="photos">
             {project.files.photos.slice(0, 9).map((p) => (
               <LoadingImg key={p} className="photo" src={p} alt="" onClick={() => onOpen(p)} />
             ))}
           </div>
+        ) : <p className="missing">No photos in the zip, so default floor and wall finishes are used.</p>}
+      </section>
+
+      {project.files.brand_guide === false && (
+        <section>
+          <h3>Brand</h3>
+          <p className="missing">No brand guide in the zip, so default colours are used.</p>
         </section>
       )}
 

@@ -3,6 +3,7 @@ Unpack an uploaded zip into the project's folder.
 
 Which PDF is the floor plan? Instead of trusting file names, we look inside:
 a page with many dark filled shapes (walls) is a plan; the other PDF is the brand guide.
+If the chosen PDF has no named rooms, the upload is refused before any AI is called.
 The file name is only a tie-breaker.
 """
 
@@ -14,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import fitz
 
-from app import storage
+from app import floorplan, storage
 
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
 MAX_FILES = 200
@@ -31,6 +32,17 @@ def _wall_like_shapes(pdf: bytes) -> int:
         return 0
     return sum(1 for d in page.get_drawings()
                if d["type"] in ("f", "fs") and d.get("fill") and max(d["fill"]) < 0.15)
+
+
+MIN_ROOMS = 2    # a floor plan has named rooms (Bed 01, Kitchen…); a brand guide has none
+
+
+def _room_count(pdf: bytes) -> int:
+    try:
+        plan = floorplan.read_plan(pdf)
+    except Exception:
+        return 0
+    return len(plan.rooms) if plan else 0
 
 
 def _plan_name_hint(name: str) -> bool:
@@ -73,6 +85,11 @@ def unpack(pid: str, zip_bytes: bytes) -> dict:
     # floor plan = most wall-like PDF (file name breaks ties); brand guide = another PDF
     ranked = sorted(pdfs, key=lambda p: (_wall_like_shapes(p[1]), _plan_name_hint(p[0])), reverse=True)
     plan_name, plan_bytes = ranked[0]
+    # refuse now, before any AI is called, unless the plan reader finds rooms in it.
+    # Dark shapes alone aren't enough: a brand guide full of dark colour blocks has those too.
+    if _room_count(plan_bytes) < MIN_ROOMS:
+        raise UploadError("We couldn't find a floor plan in this zip. "
+                          "It needs the plan as a PDF drawing, not a scanned image")
     brand = next(((n, d) for n, d in ranked[1:] if not _plan_name_hint(n)), ranked[1] if len(ranked) > 1 else None)
 
     d = storage.project_dir(pid)

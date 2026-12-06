@@ -67,6 +67,7 @@ export interface Project {
     plan_clean: string | null;
     model: string | null;
     photos: string[];
+    brand_guide?: boolean;
   };
   renders: Render[];
   active_job: Job | null;

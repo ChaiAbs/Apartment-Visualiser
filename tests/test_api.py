@@ -124,6 +124,15 @@ def test_bad_upload():
     assert r.status_code == 400
 
 
+def test_upload_without_a_floor_plan_is_refused():
+    # only a brand guide: nothing to build 3D or renders from, so stop before any AI call
+    z = make_zip({"Brand.pdf": make_brand_pdf(), "photos/1.jpg": b"jpg"})
+    r = client().post("/api/projects", files={"file": ("x.zip", z, "application/zip")}, data={"name": "No plan"})
+    assert r.status_code == 400
+    assert "couldn't find a floor plan" in r.json()["detail"]
+    assert client().get("/api/projects").json() == []    # nothing left behind
+
+
 def test_signed_links(fake_ai, monkeypatch):
     from app import config
     monkeypatch.setattr(config, "PUBLIC_BASE_URL", "https://app.test")
@@ -343,3 +352,21 @@ def test_regenerates_queue_up_and_run_in_turn(fake_ai):
     for j in (ja, jb):
         assert c.get(f"/api/jobs/{j.json()['id']}").json()["status"] == "done"
     assert c.get(f"/api/projects/{pid}").json()["regenerating"] == []
+
+
+def test_real_brand_guide_is_not_taken_for_a_plan(tmp_path, monkeypatch):
+    # the sample brand guide has plenty of dark colour blocks, but no rooms
+    import io, zipfile
+    import pytest
+    from pathlib import Path
+    from app import ingest, storage
+    monkeypatch.setattr(storage, "project_dir", lambda pid: tmp_path / pid)
+    sample = zipfile.ZipFile(Path(__file__).parent.parent / "sample.zip")
+    brand = next(n for n in sample.namelist() if "Brand" in n)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("brand.pdf", sample.read(brand))
+    with pytest.raises(ingest.UploadError):
+        ingest.unpack("p1", buf.getvalue())
+    found = ingest.unpack("p2", (Path(__file__).parent.parent / "sample.zip").read_bytes())
+    assert found["plan"] == "2D Plan.pdf" and found["brand"] == brand
