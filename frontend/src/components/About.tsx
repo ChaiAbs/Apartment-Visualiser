@@ -57,7 +57,7 @@ const ROWS: [string, string, string, string, string, string][] = [
     "unreleased plans stay private."],
   ["Tests",
     "One test script",
-    "46 backend and 10 frontend tests on every push",
+    "50 backend and 10 frontend tests on every push",
     "Changes don't silently break things",
     "Testing",
     "each part is checked automatically."],
